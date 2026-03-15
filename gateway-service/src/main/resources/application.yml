@@ -1,21 +1,96 @@
 server:
-  port: 8080
+  port: ${PORT:8080}
 
 spring:
+  application:
+    name: gateway-service
+    
+  # Redis Configuration for Rate Limiting
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+
+  # OAuth2 Resource Server for JWT Verification
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          secret-key: ${JWT_SECRET:your_super_secret_jwt_key_here}
+
   cloud:
     gateway:
+      globalcors:
+        corsConfigurations:
+          '[/**]':
+            allowedOrigins: "*"
+            allowedMethods:
+              - GET
+              - POST
+              - PUT
+              - DELETE
+              - OPTIONS
+            allowedHeaders: "*"
+      default-filters:
+        - name: RequestRateLimiter
+          args:
+            redis-rate-limiter.replenishRate: 10
+            redis-rate-limiter.burstCapacity: 20
+            redis-rate-limiter.requestedTokens: 1
+            key-resolver: "#{@ipKeyResolver}"
+
       routes:
         - id: auth-service
-          uri: http://localhost:8081
+          uri: http://${AUTH_SERVICE_URL:auth-service:8081}
           predicates:
-            - Path=/auth/**
+            - Path=/api/auth/**
+          filters:
+            - RewritePath=/api/auth/(?<segment>.*), /auth/$\{segment}
+
+        - id: user-service
+          uri: http://${USER_SERVICE_URL:user-service:8082}
+          predicates:
+            - Path=/api/users/**
+          filters:
+            - RewritePath=/api/users/(?<segment>.*), /users/$\{segment}
 
         - id: product-service
-          uri: http://localhost:8082
+          uri: http://${PRODUCT_SERVICE_URL:product-service:8083}
           predicates:
-            - Path=/products/**
+            - Path=/api/products/**
+          filters:
+            - RewritePath=/api/products/(?<segment>.*), /products/$\{segment}
+
+        - id: cart-service
+          uri: http://${CART_SERVICE_URL:cart-service:8086}
+          predicates:
+            - Path=/api/cart/**
+          filters:
+            - RewritePath=/api/cart/(?<segment>.*), /cart/$\{segment}
 
         - id: order-service
-          uri: http://localhost:8083
+          uri: http://${ORDER_SERVICE_URL:order-service:8084}
           predicates:
-            - Path=/orders/**
+            - Path=/api/orders/**
+          filters:
+            - RewritePath=/api/orders/(?<segment>.*), /orders/$\{segment}
+
+        - id: payment-service
+          uri: http://${PAYMENT_SERVICE_URL:payment-service:8085}
+          predicates:
+            - Path=/api/payments/**
+          filters:
+            - RewritePath=/api/payments/(?<segment>.*), /payments/$\{segment}
+
+        - id: notification-service
+          uri: http://${NOTIFICATION_SERVICE_URL:notification-service:8087}
+          predicates:
+            - Path=/api/notifications/**
+          filters:
+            - RewritePath=/api/notifications/(?<segment>.*), /notifications/$\{segment}
+
+# Logging Configuration
+logging:
+  level:
+    org.springframework.cloud.gateway: DEBUG
+    org.springframework.security: DEBUG
