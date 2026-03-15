@@ -1,3 +1,5 @@
+# Ignore Microsoft Word documents
+*.docx
 # Dependencies
 node_modules/
 npm-debug.log
