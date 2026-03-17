@@ -1,0 +1,19 @@
+package com.ecommerce.order_service.service;
+
+import com.ecommerce.order_service.dto.request.OrderRequest;
+import com.ecommerce.order_service.dto.response.OrderResponse;
+
+import java.util.List;
+
+public interface OrderService {
+
+    OrderResponse create(OrderRequest request);
+
+    List<OrderResponse> getAll();
+
+    OrderResponse getById(Long id);
+
+    OrderResponse update(Long id, OrderRequest request);
+
+    void delete(Long id);
+}
