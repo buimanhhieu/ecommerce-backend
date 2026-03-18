@@ -1,0 +1,32 @@
+package com.ecommerce.product.dto.response;
+
+import com.ecommerce.product.entity.ProductStatus;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class ProductResponse {
+
+    private String id;
+    private String name;
+    private String description;
+    private BigDecimal price;
+    private Integer stock;
+    private String categoryName;
+    private BigDecimal ratingAvg;
+    private Integer ratingCount;
+    private Integer discountPercent;
+    private Boolean verified;
+    private ProductStatus status;
+    private LocalDate createdAt;
+    private List<String> images;
+}

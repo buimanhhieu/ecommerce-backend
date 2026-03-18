@@ -1,0 +1,278 @@
+package com.ecommerce.product.service.impl;
+
+import com.ecommerce.product.dto.request.ProductCreateRequest;
+import com.ecommerce.product.dto.request.ProductUpdateRequest;
+import com.ecommerce.product.dto.response.ProductResponse;
+import com.ecommerce.product.entity.Category;
+import com.ecommerce.product.entity.Product;
+import com.ecommerce.product.entity.ProductImage;
+import com.ecommerce.product.entity.ProductStatus;
+import com.ecommerce.product.kafka.event.ProductCreatedEvent;
+import com.ecommerce.product.kafka.producer.ProductEventProducer;
+import com.ecommerce.product.repository.*;
+import com.ecommerce.product.service.ImageUploadService;
+import com.ecommerce.product.service.ProductService;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.Collectors;
+
+@Service
+@RequiredArgsConstructor
+@Slf4j
+public class ProductServiceImpl implements ProductService {
+
+    private final ProductRepository productRepository;
+    private final CategoryRepository categoryRepository;
+    private final ProductImageRepository productImageRepository;
+     private final ProductVariantRepository productVariantRepository;
+     private final ProductReviewRepository productReviewRepository;
+
+    private final ImageUploadService imageUploadService;
+    private final ProductEventProducer productEventProducer;
+
+    @Override
+    @Transactional
+    public ProductResponse createProduct(ProductCreateRequest request, String sellerId) {
+        log.info("Bắt đầu tạo sản phẩm mới từ Seller: {}", sellerId);
+
+        // 1. Kiểm tra Danh mục có tồn tại thật hay không?
+        Category category = categoryRepository.findById(request.getCategoryId())
+                .orElseThrow(() -> new RuntimeException("Danh mục không tồn tại!"));
+
+        // 2. Map dữ liệu từ Request (khách nhập) sang Entity (Để lưu DB)
+        Product newProduct = Product.builder()
+                .name(request.getName())
+                .description(request.getDescription())
+                .price(request.getPrice())
+                .stock(request.getStock())
+                .sellerId(sellerId)
+                .category(category)
+                .status(request.getStatus())
+                .ratingAvg(BigDecimal.ZERO)
+                .ratingCount(0)
+                .discountPercent(0)
+                .verified(false)
+                .build();
+
+        // 3. (DATABASE) Lưu Sản phẩm xuống đĩa cứng PostgreSQL
+        Product savedProduct = productRepository.save(newProduct);
+
+        // 4. (KAFKA) Nếu Sản phẩm đăng lên là ACTIVE, bắn tin nhắn rủ mọi người đi mua
+        if (savedProduct.getStatus() == ProductStatus.ACTIVE) {
+            ProductCreatedEvent event = ProductCreatedEvent.builder()
+                    .productId(savedProduct.getId())
+                    .name(savedProduct.getName())
+                    .price(savedProduct.getPrice())
+                    .sellerId(sellerId)
+                    .build();
+
+            productEventProducer.sendProductCreatedEvent(event);
+        }
+
+        return mapToProductResponse(savedProduct);
+    }
+
+    @Override
+    @Transactional
+    public List<String> uploadProductImages(String productId, List<MultipartFile> files, String sellerId) {
+        // 1. Kiểm tra SP có thật không và có phải của chính Seller này không?
+        Product product = productRepository.findById(productId)
+                .orElseThrow(() -> new RuntimeException("Sản phẩm không tồn tại!"));
+
+        if (!product.getSellerId().equals(sellerId)) {
+            throw new RuntimeException("Bạn không có quyền up ảnh cho sản phẩm của người khác!");
+        }
+
+        List<String> uploadedUrls = new ArrayList<>();
+        boolean isFirstImage = productImageRepository.findByProductId(productId).isEmpty(); // Kiểm tra xem SP đã có ảnh nào chưa
+
+        // 2. Lặp qua từng file hình ảnh nhận được
+        for (MultipartFile file : files) {
+            try {
+                String imageUrl = imageUploadService.uploadImage(file);
+                uploadedUrls.add(imageUrl);
+
+                ProductImage productImage = ProductImage.builder()
+                        .product(product)
+                        .imageUrl(imageUrl)
+                        .isMain(isFirstImage)
+                        .build();
+                productImageRepository.save(productImage);
+
+                isFirstImage = false;
+
+            } catch (Exception e) {
+                log.error("Lỗi khi upload ảnh cho sản phẩm {}: {}", productId, e.getMessage());
+                throw new RuntimeException("Tải ảnh thất bại: " + e.getMessage());
+            }
+        }
+        return uploadedUrls;
+    }
+
+    @Override
+    public ProductResponse getProductById(String productId) {
+        Product product = productRepository.findById(productId)
+                .orElseThrow(() -> new RuntimeException("Sản phẩm không tìm thấy!"));
+        return mapToProductResponse(product);
+    }
+
+    @Override
+    public Page<ProductResponse> filterAndSearchProducts(String keyword, String categoryId, Double minPrice, Double maxPrice, Pageable pageable) {
+        log.info("Tìm kiếm sản phẩm với keyword: {}, categoryId: {}, price: {} - {}", keyword, categoryId, minPrice, maxPrice);
+
+        // Chuyển đổi Double sang BigDecimal để tính toán chính xác tiền tệ
+        BigDecimal min = minPrice != null ? BigDecimal.valueOf(minPrice) : null;
+        BigDecimal max = maxPrice != null ? BigDecimal.valueOf(maxPrice) : null;
+
+        Page<Product> productPage = productRepository.searchProducts(
+                keyword,
+                categoryId,
+                ProductStatus.ACTIVE,
+                min,
+                max,
+                pageable
+        );
+
+        return productPage.map(this::mapToProductResponse);
+    }
+
+    @Override
+    @Transactional
+    public void deleteProduct(String productId, String sellerId) {
+        Product product = productRepository.findById(productId)
+                .orElseThrow(() -> new RuntimeException("Sản phẩm không tồn tại!"));
+
+        if (!product.getSellerId().equals(sellerId)) {
+            throw new RuntimeException("Không có quyền xóa!");
+        }
+
+        // Chuyển trạng thái sang DISABLED thay vì xóa cứng (Hard Delete) để giữ lịch sử mua hàng
+        product.setStatus(ProductStatus.DISABLED);
+        productRepository.save(product);
+
+        log.info("Sản phẩm {} đã bị Seller {} đóng cửa", productId, sellerId);
+    }
+
+    private ProductResponse mapToProductResponse(Product product) {
+        List<String> imageUrls = product.getImages() != null ?
+                product.getImages().stream().map(ProductImage::getImageUrl).collect(Collectors.toList()) :
+                new ArrayList<>();
+
+        return ProductResponse.builder()
+                .id(product.getId())
+                .name(product.getName())
+                .description(product.getDescription())
+                .price(product.getPrice())
+                .stock(product.getStock())
+                .categoryName(product.getCategory() != null ? product.getCategory().getName() : "Không xác định")
+                .ratingAvg(product.getRatingAvg())
+                .ratingCount(product.getRatingCount())
+                .discountPercent(product.getDiscountPercent())
+                .verified(product.getVerified())
+                .status(product.getStatus())
+                .createdAt(product.getCreatedAt() != null ? java.time.LocalDate.from(product.getCreatedAt()) : null)
+                .images(imageUrls)
+                .build();
+    }
+
+    @Override
+    @Transactional
+    public ProductResponse updateProduct(String productId, ProductUpdateRequest request, String sellerId) {
+        Product product = productRepository.findById(productId)
+                .orElseThrow(() -> new RuntimeException("Sản phẩm không tìm thấy!"));
+
+        if (!product.getSellerId().equals(sellerId)) {
+            throw new RuntimeException("Bạn không được phép sửa hàng của Shop khác!");
+        }
+
+        if (request.getCategoryId() != null) {
+            Category category = categoryRepository.findById(request.getCategoryId())
+                    .orElseThrow(() -> new RuntimeException("Danh mục mới không tồn tại!"));
+            product.setCategory(category);
+        }
+
+        // Cập nhật các trường
+        if (request.getName() != null) product.setName(request.getName());
+        if (request.getDescription() != null) product.setDescription(request.getDescription());
+        if (request.getPrice() != null) product.setPrice(request.getPrice());
+        if (request.getStock() != null) product.setStock(request.getStock());
+        if (request.getStatus() != null) product.setStatus(request.getStatus());
+
+        Product savedProduct = productRepository.save(product);
+        return mapToProductResponse(savedProduct);
+    }
+
+    @Override
+    public void createVariant(String productId, com.ecommerce.product.dto.request.VariantRequest request, String sellerId) {
+        Product product = productRepository.findById(productId)
+                .orElseThrow(() -> new RuntimeException("Sản phẩm không tìm thấy!"));
+
+        if (!product.getSellerId().equals(sellerId)) {
+            throw new RuntimeException("Chỉ chủ Shop mới được thêm biến thể");
+        }
+
+        com.ecommerce.product.entity.ProductVariant variant = com.ecommerce.product.entity.ProductVariant.builder()
+                .product(product)
+                .name(request.getName())
+                .price(request.getPrice() != null ? request.getPrice() : product.getPrice())
+                .stock(request.getStock() != null ? request.getStock() : 0)
+                .sku(request.getSku())
+                .build();
+
+        // Cần có productVariantRepository.save(variant) (Bạn nhớ Inject Repository Variant vào đây nhé)
+        productVariantRepository.save(variant);
+    }
+
+    @Override
+    @Transactional
+    public void createReview(String productId, com.ecommerce.product.dto.request.ReviewRequest request, String userId) {
+        Product product = productRepository.findById(productId)
+                .orElseThrow(() -> new RuntimeException("Sản phẩm không tồn tại!"));
+
+        // Tạo Entity Nhận xét
+        com.ecommerce.product.entity.ProductReview review = com.ecommerce.product.entity.ProductReview.builder()
+                .product(product)
+                .userId(userId)
+                .rating(request.getRating())
+                .reviewText(request.getReviewText())
+                .build();
+        productReviewRepository.save(review);
+
+        // Tự động tính toán lại Điểm trung bình (Rating Average) cho toàn bộ sản phẩm
+        int currentCount = product.getRatingCount() == null ? 0 : product.getRatingCount();
+        BigDecimal currentAvg = product.getRatingAvg() == null ? BigDecimal.ZERO : product.getRatingAvg();
+
+        // Trung bình cộng Rate
+        BigDecimal newTotalScore = currentAvg.multiply(BigDecimal.valueOf(currentCount)).add(BigDecimal.valueOf(request.getRating()));
+        int newCount = currentCount + 1;
+        BigDecimal newAvg = newTotalScore.divide(BigDecimal.valueOf(newCount), 2, java.math.RoundingMode.HALF_UP);
+
+        product.setRatingCount(newCount);
+        product.setRatingAvg(newAvg);
+        productRepository.save(product);
+    }
+
+    @Override
+    public List<com.ecommerce.product.dto.response.ReviewResponse> getReviewsByProductId(String productId) {
+        return productReviewRepository.findByProductId(productId).stream().map(review -> {
+            return com.ecommerce.product.dto.response.ReviewResponse.builder()
+                    .id(review.getId())
+                    .productId(review.getProduct().getId())
+                    .customerName(review.getUserId())
+                    .rating(review.getRating())
+                    .reviewText(review.getReviewText())
+                    .createdAt(review.getCreatedAt())
+                    .build();
+        }).collect(Collectors.toList());
+    }
+
+}
