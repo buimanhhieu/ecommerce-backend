@@ -1,0 +1,51 @@
+package com.ecommerce.product.repository;
+
+import com.ecommerce.product.entity.Product;
+import com.ecommerce.product.entity.ProductStatus;
+import org.springframework.data.domain.Page;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import org.springframework.stereotype.Repository;
+
+import org.springframework.data.domain.Pageable;
+import java.math.BigDecimal;
+import java.util.List;
+
+@Repository
+public interface ProductRepository extends JpaRepository<Product, String> {
+
+    // 1. Tìm tất cả sản phẩm của 1 danh mục
+    List<Product> findByCategoryId(String categoryId);
+
+    // 2. Tìm tất cả sản phẩm của 1 Shop (Người bán)
+    List<Product> findBySellerId(String sellerId);
+
+    // 3. Tìm sản phẩm theo tên (Search Product) - Có phân biệt trạng thái ACTIVE
+    List<Product> findByNameContainingIgnoreCaseAndStatus(String keyword, ProductStatus status);
+
+    // 4. Tìm top 10 sản phẩm giá rẻ nhất có tồn kho > 0
+    // Bạn có thể dùng @Query
+    @Query("SELECT p FROM Product p WHERE p.stock > 0 AND p.status = 'ACTIVE' ORDER BY p.price ASC LIMIT 10")
+    List<Product> findTop10CheapestAvailableProducts();
+
+    // 5. Phân trang & Tìm kiếm (Dành cho trang chủ / trang tìm kiếm có hàng triệu SP)
+    Page<Product> findByNameContainingIgnoreCaseAndStatus(String keyword, ProductStatus status, Pageable pageable);
+
+    // 6. Lọc sản phẩm theo Danh mục + Khoảng giá min/max + Trạng thái ACTIVE (Có phân trang)
+        @Query("SELECT p FROM Product p WHERE " +
+           "(CAST(:keyword AS string) IS NULL OR UPPER(p.name) LIKE UPPER(CONCAT('%', CAST(:keyword AS string), '%'))) AND " +
+           "(:categoryId IS NULL OR p.category.id = :categoryId) AND " +
+           "(:minPrice IS NULL OR p.price >= :minPrice) AND " +
+           "(:maxPrice IS NULL OR p.price <= :maxPrice) AND " +
+           "p.status = :status")
+    Page<Product> searchProducts(
+            @Param("keyword") String keyword,
+            @Param("categoryId") String categoryId,
+            @Param("status") ProductStatus status,
+            @Param("minPrice") BigDecimal minPrice,
+            @Param("maxPrice") BigDecimal maxPrice,
+            Pageable pageable
+    );
+
+}
