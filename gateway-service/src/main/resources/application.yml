@@ -11,12 +11,9 @@ spring:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
 
-  # OAuth2 Resource Server for JWT Verification
-  security:
-    oauth2:
-      resourceserver:
-        jwt:
-          secret-key: ${JWT_SECRET:your_super_secret_jwt_key_here}
+  # Custom JWT Secret Key
+  jwt:
+    secret: ${JWT_SECRET:your_super_secret_jwt_key_here}
 
   cloud:
     gateway:
@@ -93,4 +90,3 @@ spring:
 logging:
   level:
     org.springframework.cloud.gateway: DEBUG
-    org.springframework.security: DEBUG
