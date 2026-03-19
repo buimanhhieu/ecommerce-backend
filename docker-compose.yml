@@ -54,6 +54,10 @@ services:
       - "8080:8000"
     env_file:
       - .env
+    environment:
+      - REDIS_HOST=redis
+      - AUTH_SERVICE_URL=auth-service:8081
+      - PRODUCT_SERVICE_URL=product-service:8083
     depends_on:
       - auth-service
       - product-service
@@ -68,6 +72,12 @@ services:
       - app-network
     ports:
       - "8081:8081"
+    env_file:
+      - .env
+    environment:
+      - POSTGRES_HOST=postgres
+      - REDIS_HOST=redis
+      - DB_NAME=user_db
 
   user-service:
     build: ./user-service
@@ -89,8 +99,13 @@ services:
     env_file:
       - .env
     environment:
+      - POSTGRES_HOST=postgres
+      - REDIS_HOST=redis
+      - KAFKA_SERVER=kafka:29092
+      - DB_NAME=product_db
       - AWS_ACCESS_KEY=${AWS_ACCESS_KEY_ID}
       - AWS_SECRET_KEY=${AWS_SECRET_ACCESS_KEY}
+      - AWS_REGION=ap-southeast-1
 
   cart-service:
     build: ./cart-service
