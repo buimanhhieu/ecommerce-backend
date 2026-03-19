@@ -45,10 +45,12 @@ public class AuthServiceImpl implements AuthService {
             throw new RuntimeException("EMAIL_ALREADY_EXISTS");
         }
 
+        String role = (request.getRole() != null) ? request.getRole() : "USER";
+
         User user = User.builder()
                 .email(request.getEmail())
                 .password(passwordEncoder.encode(request.getPassword()))
-                .role("USER")
+                .role(role)
                 .isEmailVerified(false)
                 .build();
         User savedUser = userRepository.save(user);
@@ -59,7 +61,7 @@ public class AuthServiceImpl implements AuthService {
                 .build();
         userProfileRepository.save(profile);
 
-        log.info("User registered successfully: {}", savedUser.getEmail());
+        log.info("User registered successfully: {} with role: {}", savedUser.getEmail(), role);
     }
 
     @Override
