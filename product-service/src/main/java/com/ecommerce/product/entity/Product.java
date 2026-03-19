@@ -1,0 +1,73 @@
+package com.ecommerce.product.entity;
+
+import jakarta.persistence.*;
+import lombok.*;
+import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.UpdateTimestamp;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+
+@Entity
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+@Getter
+@Setter
+@Builder
+@Table(name = "products")
+public class Product {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.UUID)
+    @Column(length = 36, updatable = false, nullable = false)
+    private String id;
+
+    @Column(nullable = false, length = 255)
+    private String name;
+
+    @Column(name = "seller_id", nullable = false, length = 36)
+    private String sellerId;
+
+    @Column(columnDefinition = "TEXT")
+    private String description;
+
+    @Column(nullable = false, precision = 12, scale = 2)
+    private BigDecimal price;
+
+    @Column(nullable = false)
+    private Integer stock;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "category_id", nullable = false)
+    private Category category;
+
+    @Column(name = "rating_avg", precision = 3, scale = 2)
+    private BigDecimal ratingAvg;
+
+    @Column(name = "rating_count")
+    private Integer ratingCount;
+
+    @Column(name = "discount_percent")
+    private Integer discountPercent;
+
+    private Boolean verified;
+
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20)
+    private ProductStatus status;
+
+    @CreationTimestamp
+    @Column(name = "created_at", updatable = false)
+    private LocalDate createdAt;
+
+    @UpdateTimestamp
+    @Column(name = "updated_at")
+    private LocalDate updatedAt;
+
+     @OneToMany(mappedBy = "product", cascade = CascadeType.ALL)
+     private List<ProductImage> images;
+     @OneToMany(mappedBy = "product", cascade = CascadeType.ALL)
+     private List<ProductVariant> variants;
+}
