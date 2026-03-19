@@ -290,6 +290,49 @@
           }
         }
       ]
+    },
+    {
+      "name": "Notification Service",
+      "item": [
+        {
+          "name": "Get My Notifications",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/api/notifications?userId=user1@test.com",
+              "host": ["{{base_url}}"],
+              "path": ["api", "notifications"],
+              "query": [
+                { "key": "userId", "value": "user1@test.com" }
+              ]
+            },
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }]
+          }
+        },
+        {
+          "name": "Mark As Read",
+          "request": {
+            "method": "PUT",
+            "url": "{{base_url}}/api/notifications/YOUR_NOTIFICATION_ID_HERE/read",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }]
+          }
+        },
+        {
+          "name": "Send Manual Notification (Admin)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/notifications",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": \"user1@test.com\",\n  \"type\": \"PROMOTION\",\n  \"title\": \"Khuyến mãi cực hot\",\n  \"message\": \"Giảm giá 50% toàn bộ shop!\"\n}"
+            }
+          }
+        }
+      ]
     }
   ]
 }
