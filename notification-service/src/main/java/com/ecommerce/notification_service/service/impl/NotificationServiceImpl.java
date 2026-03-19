@@ -1,0 +1,61 @@
+package com.ecommerce.notification_service.service.impl;
+
+import com.ecommerce.notification_service.dto.request.NotificationRequest;
+import com.ecommerce.notification_service.dto.response.NotificationResponse;
+import com.ecommerce.notification_service.entity.Notification;
+import com.ecommerce.notification_service.repository.NotificationRepository;
+import com.ecommerce.notification_service.service.NotificationService;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+
+import java.util.List;
+import java.util.stream.Collectors;
+
+@Service
+@RequiredArgsConstructor
+@Slf4j
+public class NotificationServiceImpl implements NotificationService {
+
+    private final NotificationRepository notificationRepository;
+
+    @Override
+    public void createAndSaveNotification(NotificationRequest request) {
+        Notification notification = Notification.builder()
+                .userId(request.getUserId())
+                .type(request.getType())
+                .title(request.getTitle())
+                .message(request.getMessage())
+                .isRead(false)
+                .build();
+        notificationRepository.save(notification);
+        log.info("📧 [EMAIL MOCK] To: {} | Subject: {} | Body: {}",
+                request.getUserId(), request.getTitle(), request.getMessage());
+    }
+
+    @Override
+    public List<NotificationResponse> getMyNotifications(String userId) {
+        return notificationRepository.findByUserIdOrderByCreatedAtDesc(userId)
+                .stream().map(this::toResponse).collect(Collectors.toList());
+    }
+
+    @Override
+    public long countUnread(String userId) {
+        return notificationRepository.countByUserIdAndIsReadFalse(userId);
+    }
+
+    @Override
+    public void markAsRead(String id) {
+        Notification notification = notificationRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Không tìm thấy thông báo!"));
+        notification.setRead(true);
+        notificationRepository.save(notification);
+    }
+
+    private NotificationResponse toResponse(Notification n) {
+        return NotificationResponse.builder()
+                .id(n.getId()).userId(n.getUserId()).type(n.getType())
+                .title(n.getTitle()).message(n.getMessage())
+                .isRead(n.isRead()).createdAt(n.getCreatedAt()).build();
+    }
+}
