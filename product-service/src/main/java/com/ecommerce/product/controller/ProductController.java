@@ -1,0 +1,158 @@
+package com.ecommerce.product.controller;
+
+import com.ecommerce.product.dto.request.ProductCreateRequest;
+import com.ecommerce.product.dto.request.ProductUpdateRequest;
+import com.ecommerce.product.dto.response.ProductResponse;
+import com.ecommerce.product.service.ProductService;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.util.List;
+
+@RestController
+@RequestMapping("/products")
+@RequiredArgsConstructor
+public class ProductController {
+
+    private final ProductService productService;
+
+    /**
+     * POST /api/products
+     * Tạo sản phẩm mới
+     */
+    @PostMapping
+    public ResponseEntity<ProductResponse> createProduct(
+            @Valid @RequestBody ProductCreateRequest request,
+            @RequestHeader(value = "X-User-Id", required = false) String sellerId) {
+
+        if (sellerId == null || sellerId.isEmpty()) {
+            sellerId = "DEFAULT_SELLER_ID_FOR_TESTING";
+        }
+
+        ProductResponse response = productService.createProduct(request, sellerId);
+        return new ResponseEntity<>(response, HttpStatus.CREATED);
+    }
+
+    /**
+     * POST /api/products/{id}/images
+     * Upload danh sách hình ảnh (Lên S3)
+     */
+    @PostMapping("/{id}/images")
+    public ResponseEntity<List<String>> uploadImages(
+            @PathVariable("id") String productId,
+            @RequestParam("files") List<MultipartFile> files,
+            @RequestHeader(value = "X-User-Id", required = false) String sellerId) {
+
+        if (sellerId == null || sellerId.isEmpty()) {
+            sellerId = "DEFAULT_SELLER_ID_FOR_TESTING";
+        }
+
+        List<String> imageUrls = productService.uploadProductImages(productId, files, sellerId);
+        return ResponseEntity.ok(imageUrls);
+    }
+
+    /**
+     * DELETE /api/products/{id}
+     * Xóa Sản Phẩm (Hay đúng hơn là Chuyển thành trạng thái DISABLED ở tầng Service)
+     */
+    @DeleteMapping("/{id}")
+    public ResponseEntity<String> deleteProduct(
+            @PathVariable("id") String productId,
+            @RequestHeader(value = "X-User-Id", required = false) String sellerId) {
+
+        if (sellerId == null || sellerId.isEmpty()) {
+            sellerId = "DEFAULT_SELLER_ID_FOR_TESTING";
+        }
+
+        productService.deleteProduct(productId, sellerId);
+        return ResponseEntity.ok("Sản phẩm đã được ngưng bán thành công!");
+    }
+
+    /**
+     * GET /api/products/{id}
+     * Xem chi tiết 1 sản phẩm
+     */
+    @GetMapping("/{id}")
+    public ResponseEntity<ProductResponse> getProductDetail(@PathVariable("id") String productId) {
+        ProductResponse response = productService.getProductById(productId);
+        return ResponseEntity.ok(response);
+    }
+
+    /**
+     * GET /api/products
+     * Tìm kiếm và Lọc sản phẩm (Phân trang)
+     * URL Ví dụ: GET /api/products?keyword=iphone&categoryId=88&minPrice=100&page=0&size=20
+     */
+    @GetMapping
+    public ResponseEntity<Page<ProductResponse>> getProducts(
+            @RequestParam(value = "keyword", required = false) String keyword,
+            @RequestParam(value = "categoryId", required = false) String categoryId,
+            @RequestParam(value = "minPrice", required = false) Double minPrice,
+            @RequestParam(value = "maxPrice", required = false) Double maxPrice,
+            @RequestParam(value = "page", defaultValue = "0") int page,
+            @RequestParam(value = "size", defaultValue = "20") int size) {
+
+        Pageable pageable = PageRequest.of(page, size);
+
+        Page<ProductResponse> products = productService.filterAndSearchProducts(keyword, categoryId, minPrice, maxPrice, pageable);
+        return ResponseEntity.ok(products);
+    }
+
+    /**
+     * PUT /api/products/{id}
+     * Cập nhật thông tin gốc Sản phẩm (Seller)
+     */
+    @PutMapping("/{id}")
+    public ResponseEntity<ProductResponse> updateProduct(
+            @PathVariable("id") String productId,
+            @RequestBody ProductUpdateRequest request,
+            @RequestHeader(value = "X-User-Id", required = false) String sellerId) {
+        if (sellerId == null || sellerId.isEmpty()) sellerId = "DEFAULT_SELLER";
+        return ResponseEntity.ok(productService.updateProduct(productId, request, sellerId));
+    }
+
+    /**
+     * POST /api/products/{id}/variants
+     * Đăng thêm màu/size cho Sản phẩm
+     */
+    @PostMapping("/{id}/variants")
+    public ResponseEntity<String> createVariant(
+            @PathVariable("id") String productId,
+            @Valid @RequestBody com.ecommerce.product.dto.request.VariantRequest request,
+            @RequestHeader(value = "X-User-Id", required = false) String sellerId) {
+        if (sellerId == null || sellerId.isEmpty()) sellerId = "DEFAULT_SELLER";
+        productService.createVariant(productId, request, sellerId);
+        return new ResponseEntity<>("Thêm phân loại thành công!", HttpStatus.CREATED);
+    }
+
+    /**
+     * POST /api/products/{id}/reviews
+     * Góp ý nhận xét của Khách Hàng (User)
+     */
+    @PostMapping("/{id}/reviews")
+    public ResponseEntity<String> createReview(
+            @PathVariable("id") String productId,
+            @Valid @RequestBody com.ecommerce.product.dto.request.ReviewRequest request,
+            @RequestHeader(value = "X-User-Id", required = false) String userId) {
+        if (userId == null || userId.isEmpty()) userId = "DEFAULT_USER_ID";
+        productService.createReview(productId, request, userId);
+        return new ResponseEntity<>("Cám ơn bạn đã nhận xét!", HttpStatus.CREATED);
+    }
+
+    /**
+     * GET /api/products/{id}/reviews
+     * Lấy các sao đánh giá
+     */
+    @GetMapping("/{id}/reviews")
+    public ResponseEntity<List<com.ecommerce.product.dto.response.ReviewResponse>> getProductReviews(@PathVariable("id") String productId) {
+        return ResponseEntity.ok(productService.getReviewsByProductId(productId));
+    }
+
+}
