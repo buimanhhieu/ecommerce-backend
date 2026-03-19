@@ -15,26 +15,14 @@
       "name": "Auth Service",
       "item": [
         {
-          "name": "Register User",
+          "name": "Register",
           "request": {
             "method": "POST",
             "url": "{{base_url}}/api/auth/register",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"user1@test.com\",\n  \"password\": \"password123\",\n  \"fullName\": \"User One\",\n  \"role\": \"USER\"\n}"
-            }
-          }
-        },
-        {
-          "name": "Register Seller",
-          "request": {
-            "method": "POST",
-            "url": "{{base_url}}/api/auth/register",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"email\": \"seller1@test.com\",\n  \"password\": \"password123\",\n  \"fullName\": \"Seller One\",\n  \"role\": \"SELLER\"\n}"
+              "raw": "{\n  \"email\": \"user1@test.com\",\n  \"password\": \"password123\",\n  \"fullName\": \"User One\"\n}"
             }
           }
         },

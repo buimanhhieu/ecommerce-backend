@@ -2,6 +2,7 @@ package com.ecommerce.auth_service.dto.request;
 
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -21,4 +22,12 @@ public class RegisterRequest {
     private String password;
 
     private String fullName;
+
+    /**
+     * Optional. Accepted values: USER, SELLER.
+     * ADMIN cannot be set via API — only via direct DB update.
+     * Defaults to USER if not provided.
+     */
+    @Pattern(regexp = "^(USER|SELLER)$", message = "Role must be USER or SELLER")
+    private String role;
 }
