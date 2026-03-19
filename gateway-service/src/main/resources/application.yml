@@ -11,9 +11,9 @@ spring:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
 
-  # Custom JWT Secret Key
-  jwt:
-    secret: ${JWT_SECRET:your_super_secret_jwt_key_here}
+# Custom JWT Secret Key
+jwt:
+  secret: ${JWT_SECRET:your_super_secret_jwt_key_here}
 
   cloud:
     gateway:
