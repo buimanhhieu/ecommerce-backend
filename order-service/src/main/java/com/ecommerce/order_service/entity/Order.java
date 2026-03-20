@@ -12,12 +12,13 @@ import lombok.*;
 public class Order {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
+    @GeneratedValue(strategy = GenerationType.UUID)
+    private String id;
 
-    private Long userId;
+    private String userId;  
 
     private Double totalPrice;
 
     private String status;
+    
 }
