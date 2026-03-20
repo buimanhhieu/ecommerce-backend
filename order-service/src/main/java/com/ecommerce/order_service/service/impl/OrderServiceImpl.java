@@ -3,9 +3,11 @@ package com.ecommerce.order_service.service.impl;
 import com.ecommerce.order_service.dto.request.OrderRequest;
 import com.ecommerce.order_service.dto.response.OrderResponse;
 import com.ecommerce.order_service.entity.Order;
+import com.ecommerce.order_service.exception.CustomException;
 import com.ecommerce.order_service.repository.OrderRepository;
 import com.ecommerce.order_service.service.OrderService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -36,17 +38,17 @@ public class OrderServiceImpl implements OrderService {
     }
 
     @Override
-    public OrderResponse getById(Long id) {
+    public OrderResponse getById(String id) {
         Order order = repository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Order not found"));
+                .orElseThrow(() -> new CustomException("Order not found", HttpStatus.NOT_FOUND));
 
         return mapToResponse(order);
     }
 
     @Override
-    public OrderResponse update(Long id, OrderRequest request) {
+    public OrderResponse update(String id, OrderRequest request) {
         Order order = repository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Order not found"));
+                .orElseThrow(() -> new CustomException("Order not found", HttpStatus.NOT_FOUND));
 
         order.setTotalPrice(request.getTotalPrice());
 
@@ -54,7 +56,10 @@ public class OrderServiceImpl implements OrderService {
     }
 
     @Override
-    public void delete(Long id) {
+    public void delete(String id) {
+        if (!repository.existsById(id)) {
+            throw new CustomException("Order not found", HttpStatus.NOT_FOUND);
+        }
         repository.deleteById(id);
     }
 
