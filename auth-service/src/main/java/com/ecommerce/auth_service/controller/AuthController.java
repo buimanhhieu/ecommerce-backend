@@ -1,0 +1,68 @@
+package com.ecommerce.auth_service.controller;
+
+import com.ecommerce.auth_service.dto.request.ChangePasswordRequest;
+import com.ecommerce.auth_service.dto.request.LoginRequest;
+import com.ecommerce.auth_service.dto.request.RefreshTokenRequest;
+import com.ecommerce.auth_service.dto.request.RegisterRequest;
+import com.ecommerce.auth_service.dto.response.AuthResponse;
+import com.ecommerce.auth_service.service.AuthService;
+import com.ecommerce.auth_service.service.JwtService;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/auth")
+@RequiredArgsConstructor
+public class AuthController {
+
+    private final AuthService authService;
+    private final JwtService jwtService;
+
+    @PostMapping("/register")
+    public ResponseEntity<String> register(@Valid @RequestBody RegisterRequest request) {
+        authService.register(request);
+        return ResponseEntity.ok("User registered successfully");
+    }
+
+    @PostMapping("/login")
+    public ResponseEntity<AuthResponse> login(@Valid @RequestBody LoginRequest request) {
+        return ResponseEntity.ok(authService.login(request));
+    }
+
+    @PostMapping("/refresh")
+    public ResponseEntity<AuthResponse> refreshToken(@Valid @RequestBody RefreshTokenRequest request) {
+        return ResponseEntity.ok(authService.refreshToken(request));
+    }
+
+    @PostMapping("/logout")
+    public ResponseEntity<String> logout(@RequestHeader(value = "Authorization", required = false) String token) {
+        if (token != null) {
+            authService.logout(token);
+        }
+        return ResponseEntity.ok("Logged out successfully");
+    }
+
+    @PostMapping("/verify-email")
+    public ResponseEntity<String> verifyEmail(@RequestParam String email) {
+        authService.verifyEmail(email);
+        return ResponseEntity.ok("Email verified successfully");
+    }
+
+    @PutMapping("/password")
+    public ResponseEntity<String> changePassword(
+            @RequestHeader(value = "Authorization") String token,
+            @Valid @RequestBody ChangePasswordRequest request) {
+        
+        // Since Gateway doesn't validate token on /api/auth/**, we manually extract userId here
+        String jwt = token.startsWith("Bearer ") ? token.substring(7) : token;
+        if (!jwtService.validateToken(jwt)) {
+            throw new RuntimeException("INVALID_TOKEN");
+        }
+        
+        String userId = jwtService.extractUserId(jwt);
+        authService.changePassword(userId, request);
+        return ResponseEntity.ok("Password changed successfully");
+    }
+}

@@ -5,11 +5,16 @@ services:
   postgres:
     image: postgres:15
     container_name: ecommerce-postgres
+    networks:
+      - app-network
     environment:
+      POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: root
     ports:
       - "5432:5432"
+    networks:
+      - app-network
     volumes:
       - postgres_data:/var/lib/postgresql/data
 
@@ -38,7 +43,9 @@ services:
       - "9092:9092"
     environment:
       KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
-      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092,PLAINTEXT_HOST://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
 
   gateway-service:
@@ -49,6 +56,10 @@ services:
       - "8080:8000"
     env_file:
       - .env
+    environment:
+      - REDIS_HOST=redis
+      - AUTH_SERVICE_URL=auth-service:8081
+      - PRODUCT_SERVICE_URL=product-service:8083
     depends_on:
       - auth-service
       - product-service
@@ -57,14 +68,24 @@ services:
   auth-service:
     build: ./auth-service
     container_name: auth-service
+    env_file:
+      - .env
     networks:
       - app-network
     ports:
       - "8081:8081"
+    env_file:
+      - .env
+    environment:
+      - POSTGRES_HOST=postgres
+      - REDIS_HOST=redis
+      - DB_NAME=user_db
 
   user-service:
     build: ./user-service
     container_name: user-service
+    env_file:
+      - .env
     networks:
       - app-network
     ports:
@@ -77,9 +98,21 @@ services:
       - app-network
     ports:
       - "8083:8083"
+    env_file:
+      - .env
+    environment:
+      - POSTGRES_HOST=postgres
+      - REDIS_HOST=redis
+      - KAFKA_SERVER=kafka:29092
+      - DB_NAME=product_db
+      - AWS_ACCESS_KEY=${AWS_ACCESS_KEY_ID}
+      - AWS_SECRET_KEY=${AWS_SECRET_ACCESS_KEY}
+      - AWS_REGION=ap-southeast-1
 
   cart-service:
     build: ./cart-service
+    env_file:
+      - .env
     networks:
       - app-network
     ports:
@@ -87,6 +120,8 @@ services:
 
   order-service:
     build: ./order-service
+    env_file:
+      - .env
     networks:
       - app-network
     ports:
@@ -94,6 +129,8 @@ services:
 
   payment-service:
     build: ./payment-service
+    env_file:
+      - .env
     networks:
       - app-network
     ports:
@@ -101,6 +138,8 @@ services:
 
   notification-service:
     build: ./notification-service
+    env_file:
+      - .env
     networks:
       - app-network
     ports:
