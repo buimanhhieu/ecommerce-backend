@@ -11,9 +11,9 @@ public interface OrderService {
 
     List<OrderResponse> getAll();
 
-    OrderResponse getById(Long id);
+    OrderResponse getById(String id);
 
-    OrderResponse update(Long id, OrderRequest request);
+    OrderResponse update(String id, OrderRequest request);
 
-    void delete(Long id);
+    void delete(String id);
 }

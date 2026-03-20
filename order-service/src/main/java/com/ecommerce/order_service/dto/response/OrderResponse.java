@@ -9,8 +9,8 @@ import lombok.*;
 @NoArgsConstructor
 public class OrderResponse {
 
-    private Long id;
-    private Long userId;
+    private String id;
+    private String userId;
     private Double totalPrice;
     private String status;
 }

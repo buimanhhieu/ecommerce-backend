@@ -1,22 +1,21 @@
 package com.ecommerce.order_service.dto.request;
 
-import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Positive;
 
 public class OrderRequest {
 
-    @NotNull(message = "UserId không được null")
-    private Long userId;
+    @NotBlank(message = "UserId không được để trống")
+    private String userId;
 
     @Positive(message = "TotalPrice phải > 0")
     private Double totalPrice;
 
-    // getter setter
-    public Long getUserId() {
+    public String getUserId() {
         return userId;
     }
 
-    public void setUserId(Long userId) {
+    public void setUserId(String userId) {
         this.userId = userId;
     }
 

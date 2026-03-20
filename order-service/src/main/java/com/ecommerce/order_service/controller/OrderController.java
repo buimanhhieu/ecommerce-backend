@@ -32,20 +32,19 @@ public class OrderController {
     }
 
     @GetMapping("/{id}")
-    public OrderResponse getById(@PathVariable Long id) {
+    public OrderResponse getById(@PathVariable String id) {
         return orderService.getById(id);
     }
 
-
     @PutMapping("/{id}")
-    public OrderResponse update(@PathVariable Long id,
-                                @RequestBody OrderRequest request) {
+    public OrderResponse update(@PathVariable String id,
+                                @Valid @RequestBody OrderRequest request) {
         return orderService.update(id, request);
     }
 
-  
     @DeleteMapping("/{id}")
-    public void delete(@PathVariable Long id) {
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void delete(@PathVariable String id) {
         orderService.delete(id);
     }
 }
