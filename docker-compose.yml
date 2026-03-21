@@ -5,8 +5,7 @@ services:
   postgres:
     image: postgres:15
     container_name: ecommerce-postgres
-    networks:
-      - app-network
+  
     environment:
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_USER: postgres
@@ -68,8 +67,7 @@ services:
   auth-service:
     build: ./auth-service
     container_name: auth-service
-    env_file:
-      - .env
+
     networks:
       - app-network
     ports:
