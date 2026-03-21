@@ -72,12 +72,10 @@ services:
       - app-network
     ports:
       - "8081:8081"
-    env_file:
-      - .env
     environment:
       - POSTGRES_HOST=postgres
       - REDIS_HOST=redis
-      - DB_NAME=user_db
+      - POSTGRES_DB=ecommerce
 
   user-service:
     build: ./user-service
@@ -102,7 +100,7 @@ services:
       - POSTGRES_HOST=postgres
       - REDIS_HOST=redis
       - KAFKA_SERVER=kafka:29092
-      - DB_NAME=product_db
+      - POSTGRES_DB=ecommerce
       - AWS_ACCESS_KEY=${AWS_ACCESS_KEY_ID}
       - AWS_SECRET_KEY=${AWS_SECRET_ACCESS_KEY}
       - AWS_REGION=ap-southeast-1
@@ -115,6 +113,9 @@ services:
       - app-network
     ports:
       - "8084:8084"
+    environment:
+      - POSTGRES_HOST=postgres
+      - POSTGRES_DB=ecommerce
 
   order-service:
     build: ./order-service
