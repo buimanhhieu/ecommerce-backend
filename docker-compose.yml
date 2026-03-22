@@ -5,7 +5,7 @@ services:
   postgres:
     image: postgres:15
     container_name: ecommerce-postgres
-  
+
     environment:
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_USER: postgres
