@@ -5,14 +5,15 @@ services:
   postgres:
     image: postgres:15
     container_name: ecommerce-postgres
-    networks:
-      - app-network
+
     environment:
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: root
     ports:
       - "5432:5432"
+    networks:
+      - app-network
     volumes:
       - postgres_data:/var/lib/postgresql/data
 
@@ -66,12 +67,13 @@ services:
   auth-service:
     build: ./auth-service
     container_name: auth-service
-    env_file:
-      - .env
+
     networks:
       - app-network
     ports:
       - "8081:8081"
+    env_file:
+      - .env
     environment:
       - POSTGRES_HOST=postgres
       - REDIS_HOST=redis
