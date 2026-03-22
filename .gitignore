@@ -39,3 +39,7 @@ logs/
 # Docker
 .docker/
 docker-compose.override.yml
+
+# Chat Service (Local)
+chat-service/
+*.md
