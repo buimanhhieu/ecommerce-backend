@@ -120,6 +120,8 @@ services:
     build: ./order-service
     env_file:
       - .env
+    environment:
+      - DB_NAME=order_db
     networks:
       - app-network
     ports:
