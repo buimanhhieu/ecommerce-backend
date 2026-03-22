@@ -1,29 +1,74 @@
 {
   "info": {
-    "name": "Ecommerce Platform API",
-    "_postman_id": "ecommerce-local-collection",
-    "description": "Full API collection for Auth, Product services via Gateway (port 8080)",
+    "name": "E-Commerce Platform API",
+    "_postman_id": "ecommerce-platform-api-collection",
+    "description": "Bộ sưu tập API đầy đủ cho hệ thống E-Commerce Microservices. Tất cả request đi qua Gateway tại port 8080.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
-    { "key": "base_url", "value": "http://localhost:8080" },
-    { "key": "token", "value": "" },
-    { "key": "refresh_token", "value": "" }
+    {
+      "key": "base_url",
+      "value": "http://localhost:8080",
+      "type": "string"
+    },
+    {
+      "key": "access_token",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "refresh_token",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "product_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "category_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "order_id",
+      "value": "",
+      "type": "string"
+    }
   ],
   "item": [
     {
-      "name": "Auth Service",
+      "name": "🔐 Auth Service",
       "item": [
         {
           "name": "Register",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
           "request": {
             "method": "POST",
-            "url": "{{base_url}}/api/auth/register",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"user1@test.com\",\n  \"password\": \"password123\",\n  \"fullName\": \"User One\"\n}"
-            }
+              "raw": "{\n  \"email\": \"user@example.com\",\n  \"password\": \"password123\",\n  \"fullName\": \"Nguyen Van A\",\n  \"role\": \"USER\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/auth/register",
+              "host": ["{{base_url}}"],
+              "path": ["api", "auth", "register"]
+            },
+            "description": "Đăng ký tài khoản mới (USER hoặc SELLER)"
           }
         },
         {
@@ -33,247 +78,514 @@
               "listen": "test",
               "script": {
                 "exec": [
-                  "var res = pm.response.json();",
-                  "pm.collectionVariables.set('token', res.accessToken);",
-                  "pm.collectionVariables.set('refresh_token', res.refreshToken);",
-                  "console.log('Token saved:', res.accessToken);"
-                ]
+                  "if (pm.response.code === 200) {",
+                  "  const json = pm.response.json();",
+                  "  pm.collectionVariables.set('access_token', json.accessToken);",
+                  "  pm.collectionVariables.set('refresh_token', json.refreshToken);",
+                  "  pm.test('Token saved', () => pm.expect(json.accessToken).to.not.be.empty);",
+                  "}"
+                ],
+                "type": "text/javascript"
               }
             }
           ],
           "request": {
             "method": "POST",
-            "url": "{{base_url}}/api/auth/login",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"user1@test.com\",\n  \"password\": \"password123\"\n}"
-            }
+              "raw": "{\n  \"email\": \"user@example.com\",\n  \"password\": \"password123\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/auth/login",
+              "host": ["{{base_url}}"],
+              "path": ["api", "auth", "login"]
+            },
+            "description": "Đăng nhập và lưu access_token, refresh_token tự động vào biến collection"
           }
         },
         {
           "name": "Refresh Token",
           "request": {
             "method": "POST",
-            "url": "{{base_url}}/api/auth/refresh",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
             "body": {
               "mode": "raw",
               "raw": "{\n  \"refreshToken\": \"{{refresh_token}}\"\n}"
-            }
+            },
+            "url": {
+              "raw": "{{base_url}}/api/auth/refresh",
+              "host": ["{{base_url}}"],
+              "path": ["api", "auth", "refresh"]
+            },
+            "description": "Làm mới Access Token bằng Refresh Token"
           }
         },
         {
           "name": "Logout",
           "request": {
             "method": "POST",
-            "url": "{{base_url}}/api/auth/logout",
-            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }]
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/auth/logout",
+              "host": ["{{base_url}}"],
+              "path": ["api", "auth", "logout"]
+            },
+            "description": "Đăng xuất, vô hiệu hóa token hiện tại"
           }
         },
         {
           "name": "Verify Email",
           "request": {
             "method": "POST",
+            "header": [],
             "url": {
-              "raw": "{{base_url}}/api/auth/verify-email?email=user1@test.com",
+              "raw": "{{base_url}}/api/auth/verify-email?email=user@example.com",
               "host": ["{{base_url}}"],
               "path": ["api", "auth", "verify-email"],
-              "query": [{ "key": "email", "value": "user1@test.com" }]
-            }
+              "query": [
+                { "key": "email", "value": "user@example.com" }
+              ]
+            },
+            "description": "Xác minh email người dùng"
           }
         },
         {
           "name": "Change Password",
           "request": {
             "method": "PUT",
-            "url": "{{base_url}}/api/auth/password",
             "header": [
-              { "key": "Authorization", "value": "Bearer {{token}}" },
-              { "key": "Content-Type", "value": "application/json" }
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{access_token}}" }
             ],
             "body": {
               "mode": "raw",
               "raw": "{\n  \"oldPassword\": \"password123\",\n  \"newPassword\": \"newpassword456\"\n}"
-            }
-          }
-        }
-      ]
-    },
-    {
-      "name": "Product Service",
-      "item": [
-        {
-          "name": "Get All Products",
-          "request": {
-            "method": "GET",
-            "url": {
-              "raw": "{{base_url}}/api/products?page=0&size=10",
-              "host": ["{{base_url}}"],
-              "path": ["api", "products"],
-              "query": [
-                { "key": "page", "value": "0" },
-                { "key": "size", "value": "10" }
-              ]
             },
-            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }]
-          }
-        },
-        {
-          "name": "Create Product",
-          "request": {
-            "method": "POST",
-            "url": "{{base_url}}/api/products",
-            "header": [
-              { "key": "Authorization", "value": "Bearer {{token}}" },
-              { "key": "Content-Type", "value": "application/json" }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"name\": \"Áo Thun Nam\",\n  \"description\": \"Áo thun cotton 100%\",\n  \"price\": 150000,\n  \"categoryId\": 1,\n  \"stock\": 100\n}"
-            }
-          }
-        },
-        {
-          "name": "Get Product By ID",
-          "request": {
-            "method": "GET",
-            "url": "{{base_url}}/api/products/1",
-            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }]
-          }
-        },
-        {
-          "name": "Update Product",
-          "request": {
-            "method": "PUT",
-            "url": "{{base_url}}/api/products/1",
-            "header": [
-              { "key": "Authorization", "value": "Bearer {{token}}" },
-              { "key": "Content-Type", "value": "application/json" }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"name\": \"Áo Thun Nam Updated\",\n  \"price\": 180000,\n  \"stock\": 50\n}"
-            }
-          }
-        },
-        {
-          "name": "Delete Product",
-          "request": {
-            "method": "DELETE",
-            "url": "{{base_url}}/api/products/1",
-            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }]
-          }
-        },
-        {
-          "name": "Upload Product Images",
-          "request": {
-            "method": "POST",
-            "url": "{{base_url}}/api/products/1/images",
-            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
-            "body": {
-              "mode": "formdata",
-              "formdata": [
-                { "key": "images", "type": "file", "src": "" }
-              ]
-            }
-          }
-        },
-        {
-          "name": "Add Product Variant",
-          "request": {
-            "method": "POST",
-            "url": "{{base_url}}/api/products/1/variants",
-            "header": [
-              { "key": "Authorization", "value": "Bearer {{token}}" },
-              { "key": "Content-Type", "value": "application/json" }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"size\": \"XL\",\n  \"color\": \"Đen\",\n  \"price\": 160000,\n  \"stock\": 20\n}"
-            }
-          }
-        },
-        {
-          "name": "Add Product Review",
-          "request": {
-            "method": "POST",
-            "url": "{{base_url}}/api/products/1/reviews",
-            "header": [
-              { "key": "Authorization", "value": "Bearer {{token}}" },
-              { "key": "Content-Type", "value": "application/json" }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"rating\": 5,\n  \"comment\": \"Sản phẩm rất tốt!\"\n}"
-            }
-          }
-        },
-        {
-          "name": "Get Product Reviews",
-          "request": {
-            "method": "GET",
-            "url": "{{base_url}}/api/products/1/reviews",
-            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }]
+            "url": {
+              "raw": "{{base_url}}/api/auth/password",
+              "host": ["{{base_url}}"],
+              "path": ["api", "auth", "password"]
+            },
+            "description": "Đổi mật khẩu người dùng hiện tại"
           }
         }
       ]
     },
     {
-      "name": "Category Service",
+      "name": "🗂️ Category Service",
       "item": [
+        {
+          "name": "Create Category",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  const json = pm.response.json();",
+                  "  pm.collectionVariables.set('category_id', json.id);",
+                  "  pm.test('Category ID saved', () => pm.expect(json.id).to.not.be.empty);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{access_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Điện thoại & Phụ kiện\",\n  \"parentId\": null\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/products/categories",
+              "host": ["{{base_url}}"],
+              "path": ["api", "products", "categories"]
+            },
+            "description": "Tạo danh mục mới (ADMIN). parentId = null nếu là danh mục gốc"
+          }
+        },
         {
           "name": "Get All Categories",
           "request": {
             "method": "GET",
-            "url": "{{base_url}}/api/products/categories",
-            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }]
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/products/categories",
+              "host": ["{{base_url}}"],
+              "path": ["api", "products", "categories"]
+            },
+            "description": "Lấy toàn bộ danh mục (Public - không cần token)"
           }
         },
         {
           "name": "Get Category By ID",
           "request": {
             "method": "GET",
-            "url": "{{base_url}}/api/products/categories/1",
-            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }]
-          }
-        },
-        {
-          "name": "Create Category",
-          "request": {
-            "method": "POST",
-            "url": "{{base_url}}/api/products/categories",
-            "header": [
-              { "key": "Authorization", "value": "Bearer {{token}}" },
-              { "key": "Content-Type", "value": "application/json" }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"name\": \"Thời Trang Nam\",\n  \"description\": \"Danh mục quần áo nam\"\n}"
-            }
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/products/categories/{{category_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "products", "categories", "{{category_id}}"]
+            },
+            "description": "Lấy chi tiết một danh mục theo ID"
           }
         },
         {
           "name": "Update Category",
           "request": {
             "method": "PUT",
-            "url": "{{base_url}}/api/products/categories/1",
             "header": [
-              { "key": "Authorization", "value": "Bearer {{token}}" },
-              { "key": "Content-Type", "value": "application/json" }
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{access_token}}" }
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Thời Trang Nam Updated\"\n}"
-            }
+              "raw": "{\n  \"name\": \"Điện thoại (Updated)\",\n  \"parentId\": null\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/products/categories/{{category_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "products", "categories", "{{category_id}}"]
+            },
+            "description": "Cập nhật tên hoặc danh mục cha"
           }
         },
         {
           "name": "Delete Category",
           "request": {
             "method": "DELETE",
-            "url": "{{base_url}}/api/products/categories/1",
-            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }]
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/products/categories/{{category_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "products", "categories", "{{category_id}}"]
+            },
+            "description": "Xóa danh mục theo ID"
+          }
+        }
+      ]
+    },
+    {
+      "name": "📦 Product Service",
+      "item": [
+        {
+          "name": "Create Product",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  const json = pm.response.json();",
+                  "  pm.collectionVariables.set('product_id', json.id);",
+                  "  pm.test('Product ID saved', () => pm.expect(json.id).to.not.be.empty);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{access_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"iPhone 15 Pro Max\",\n  \"description\": \"Điện thoại Apple mới nhất năm 2024\",\n  \"price\": 29990000,\n  \"stockQuantity\": 100,\n  \"categoryId\": \"{{category_id}}\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/products",
+              "host": ["{{base_url}}"],
+              "path": ["api", "products"]
+            },
+            "description": "Tạo sản phẩm mới (SELLER). sellerId lấy từ X-User-Id header do Gateway inject"
+          }
+        },
+        {
+          "name": "Get All Products (Paginated)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/products?page=0&size=20",
+              "host": ["{{base_url}}"],
+              "path": ["api", "products"],
+              "query": [
+                { "key": "keyword", "value": "", "disabled": true },
+                { "key": "categoryId", "value": "", "disabled": true },
+                { "key": "minPrice", "value": "", "disabled": true },
+                { "key": "maxPrice", "value": "", "disabled": true },
+                { "key": "page", "value": "0" },
+                { "key": "size", "value": "20" }
+              ]
+            },
+            "description": "Lấy danh sách sản phẩm có phân trang và lọc. Bật các query param tuỳ ý để lọc"
+          }
+        },
+        {
+          "name": "Get All Products (Filter by keyword)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/products?keyword=iphone&page=0&size=10",
+              "host": ["{{base_url}}"],
+              "path": ["api", "products"],
+              "query": [
+                { "key": "keyword", "value": "iphone" },
+                { "key": "page", "value": "0" },
+                { "key": "size", "value": "10" }
+              ]
+            },
+            "description": "Tìm kiếm sản phẩm theo từ khóa"
+          }
+        },
+        {
+          "name": "Get Product By ID",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/products/{{product_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "products", "{{product_id}}"]
+            },
+            "description": "Lấy chi tiết một sản phẩm (Public)"
+          }
+        },
+        {
+          "name": "Update Product",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{access_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"iPhone 15 Pro Max (Updated)\",\n  \"description\": \"Mô tả mới\",\n  \"price\": 27990000,\n  \"stockQuantity\": 80,\n  \"categoryId\": \"{{category_id}}\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/products/{{product_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "products", "{{product_id}}"]
+            },
+            "description": "Cập nhật thông tin sản phẩm (chỉ Seller sở hữu mới được cập nhật)"
+          }
+        },
+        {
+          "name": "Delete Product (Disable)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/products/{{product_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "products", "{{product_id}}"]
+            },
+            "description": "Ngưng bán sản phẩm (chuyển trạng thái sang DISABLED, không xóa hẳn)"
+          }
+        },
+        {
+          "name": "Upload Product Images",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "files",
+                  "type": "file",
+                  "src": [],
+                  "description": "Upload 1 hoặc nhiều file ảnh (jpg, png, webp)"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/api/products/{{product_id}}/images",
+              "host": ["{{base_url}}"],
+              "path": ["api", "products", "{{product_id}}", "images"]
+            },
+            "description": "Upload ảnh cho sản phẩm lên AWS S3. Trả về danh sách URL ảnh"
+          }
+        },
+        {
+          "name": "Add Product Variant",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{access_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"color\": \"Titan Đen\",\n  \"size\": null,\n  \"additionalPrice\": 0,\n  \"stockQuantity\": 50\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/products/{{product_id}}/variants",
+              "host": ["{{base_url}}"],
+              "path": ["api", "products", "{{product_id}}", "variants"]
+            },
+            "description": "Thêm biến thể (màu sắc, kích cỡ) cho sản phẩm"
+          }
+        },
+        {
+          "name": "Create Product Review",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{access_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"rating\": 5,\n  \"comment\": \"Sản phẩm rất tốt, giao hàng nhanh!\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/products/{{product_id}}/reviews",
+              "host": ["{{base_url}}"],
+              "path": ["api", "products", "{{product_id}}", "reviews"]
+            },
+            "description": "Người dùng đánh giá sản phẩm sau khi mua hàng"
+          }
+        },
+        {
+          "name": "Get Product Reviews",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/products/{{product_id}}/reviews",
+              "host": ["{{base_url}}"],
+              "path": ["api", "products", "{{product_id}}", "reviews"]
+            },
+            "description": "Lấy tất cả đánh giá của một sản phẩm (Public)"
+          }
+        }
+      ]
+    },
+    {
+      "name": "🛒 Order Service",
+      "item": [
+        {
+          "name": "Create Order",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  const json = pm.response.json();",
+                  "  pm.collectionVariables.set('order_id', json.id);",
+                  "  pm.test('Order ID saved', () => pm.expect(json.id).to.not.be.empty);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{access_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": \"user-uuid-here\",\n  \"totalPrice\": 29990000\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/orders",
+              "host": ["{{base_url}}"],
+              "path": ["api", "orders"]
+            },
+            "description": "Tạo đơn hàng mới"
+          }
+        },
+        {
+          "name": "Get All Orders",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/orders",
+              "host": ["{{base_url}}"],
+              "path": ["api", "orders"]
+            },
+            "description": "Lấy tất cả đơn hàng"
+          }
+        },
+        {
+          "name": "Get Order By ID",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/orders/{{order_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "orders", "{{order_id}}"]
+            },
+            "description": "Lấy chi tiết một đơn hàng theo ID"
+          }
+        },
+        {
+          "name": "Update Order",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{access_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": \"user-uuid-here\",\n  \"totalPrice\": 25000000\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/orders/{{order_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "orders", "{{order_id}}"]
+            },
+            "description": "Cập nhật thông tin đơn hàng"
+          }
+        },
+        {
+          "name": "Delete Order",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/orders/{{order_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "orders", "{{order_id}}"]
+            },
+            "description": "Xóa đơn hàng theo ID"
           }
         }
       ]
