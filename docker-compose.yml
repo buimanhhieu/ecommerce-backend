@@ -5,7 +5,7 @@ services:
   postgres:
     image: postgres:15
     container_name: ecommerce-postgres
-  
+
     environment:
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_USER: postgres
@@ -72,10 +72,12 @@ services:
       - app-network
     ports:
       - "8081:8081"
+    env_file:
+      - .env
     environment:
       - POSTGRES_HOST=postgres
       - REDIS_HOST=redis
-      - POSTGRES_DB=ecommerce
+      - DB_NAME=user_db
 
   user-service:
     build: ./user-service
@@ -100,7 +102,7 @@ services:
       - POSTGRES_HOST=postgres
       - REDIS_HOST=redis
       - KAFKA_SERVER=kafka:29092
-      - POSTGRES_DB=ecommerce
+      - DB_NAME=product_db
       - AWS_ACCESS_KEY=${AWS_ACCESS_KEY_ID}
       - AWS_SECRET_KEY=${AWS_SECRET_ACCESS_KEY}
       - AWS_REGION=ap-southeast-1
@@ -113,9 +115,6 @@ services:
       - app-network
     ports:
       - "8084:8084"
-    environment:
-      - POSTGRES_HOST=postgres
-      - POSTGRES_DB=ecommerce
 
   order-service:
     build: ./order-service
