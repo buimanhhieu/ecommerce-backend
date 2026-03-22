@@ -55,12 +55,12 @@ public class AuthController {
             @RequestHeader(value = "Authorization") String token,
             @Valid @RequestBody ChangePasswordRequest request) {
 
+        
         // Since Gateway doesn't validate token on /api/auth/**, we manually extract userId here
         String jwt = token.startsWith("Bearer ") ? token.substring(7) : token;
         if (!jwtService.validateToken(jwt)) {
             throw new RuntimeException("INVALID_TOKEN");
         }
-
         String userId = jwtService.extractUserId(jwt);
         authService.changePassword(userId, request);
         return ResponseEntity.ok("Password changed successfully");
