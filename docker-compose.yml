@@ -6,6 +6,7 @@ services:
     image: postgres:15
     container_name: ecommerce-postgres
 
+
     environment:
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_USER: postgres
@@ -67,13 +68,12 @@ services:
   auth-service:
     build: ./auth-service
     container_name: auth-service
-
+    env_file:
+      - .env
     networks:
       - app-network
     ports:
       - "8081:8081"
-    env_file:
-      - .env
     environment:
       - POSTGRES_HOST=postgres
       - REDIS_HOST=redis
