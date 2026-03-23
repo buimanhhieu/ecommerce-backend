@@ -57,21 +57,21 @@ spring:
             - RewritePath=/api/products(?<segment>/?.*), /products$\{segment}
 
         - id: cart-service
-          uri: http://${CART_SERVICE_URL:cart-service:8086}
+          uri: http://${CART_SERVICE_URL:cart-service:8084}
           predicates:
             - Path=/api/cart/**
           filters:
             - RewritePath=/api/cart(?<segment>/?.*), /cart$\{segment}
 
         - id: order-service
-          uri: http://${ORDER_SERVICE_URL:order-service:8084}
+          uri: http://${ORDER_SERVICE_URL:order-service:8085}
           predicates:
             - Path=/api/orders/**
           filters:
             - RewritePath=/api/orders(?<segment>/?.*), /orders$\{segment}
 
         - id: payment-service
-          uri: http://${PAYMENT_SERVICE_URL:payment-service:8085}
+          uri: http://${PAYMENT_SERVICE_URL:payment-service:8086}
           predicates:
             - Path=/api/payments/**
           filters:
