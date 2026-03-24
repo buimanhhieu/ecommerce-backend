@@ -41,12 +41,16 @@ public class S3ServiceImpl implements S3Service {
         
         String key = folder + "/" + UUID.randomUUID() + extension;
         
+ String contentType = file.getContentType();
+        if (contentType == null) {
+            contentType = "application/octet-stream";
+        }
+
         try {
             PutObjectRequest putObjectRequest = PutObjectRequest.builder()
                     .bucket(bucketName)
                     .key(key)
                     .contentType(file.getContentType())
-                    .acl("public-read")
                     .build();
                     
             s3Client.putObject(putObjectRequest, RequestBody.fromInputStream(file.getInputStream(), file.getSize()));
@@ -64,11 +68,4 @@ public class S3ServiceImpl implements S3Service {
         }
     }
 
-    public String uploadProductImage(MultipartFile file) {
-        return uploadFile(file, "product-images");
-    }
-
-    public String uploadReviewImage(MultipartFile file) {
-        return uploadFile(file, "review-images");
-    }
 }

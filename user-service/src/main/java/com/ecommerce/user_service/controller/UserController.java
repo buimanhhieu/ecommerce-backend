@@ -12,6 +12,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.web.multipart.MultipartHttpServletRequest;
+import com.ecommerce.user_service.service.S3Service;
 import java.security.Principal;
 import java.util.List;
 
@@ -21,6 +22,7 @@ import java.util.List;
 public class UserController {
 
     private final UserService userService;
+    private final S3Service s3Service;
 
     private String resolveUserId(Principal principal, String headerUserId) {
         if (principal != null && principal.getName() != null) {
@@ -50,15 +52,18 @@ public class UserController {
     }
 
     @PostMapping("/avatar")
-    public ResponseEntity<String> uploadAvatar(HttpServletRequest request) {
-        java.util.Enumeration<String> headerNames = request.getHeaderNames();
-        StringBuilder sb = new StringBuilder();
-        while (headerNames.hasMoreElements()) {
-            String name = headerNames.nextElement();
-            sb.append(name).append(": ").append(request.getHeader(name)).append("\n");
-        }
-        System.out.println("DEBUG HEADERS:\n" + sb.toString());
-        return ResponseEntity.ok("Reached! Content-Type: " + request.getContentType());
+    public ResponseEntity<String> uploadAvatar(
+            Principal principal,
+            @RequestHeader(value = "X-User-Id", required = false) String headerUserId,
+            @RequestParam("file") MultipartFile file) {
+        String userId = resolveUserId(principal, headerUserId);
+        
+        System.out.println("Original filename: " + file.getOriginalFilename());
+        System.out.println("Content-Type: " + file.getContentType());
+        System.out.println("Size: " + file.getSize());
+
+        String imageUrl = s3Service.uploadFile(file);
+        return ResponseEntity.ok(imageUrl);
     }
 
     @PostMapping("/address")
