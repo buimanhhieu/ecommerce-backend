@@ -4,6 +4,8 @@ server:
 spring:
   application:
     name: user-service
+  main:
+    allow-bean-definition-overriding: true
   servlet:
     multipart:
       enabled: true
@@ -15,7 +17,6 @@ spring:
     url: jdbc:postgresql://${POSTGRES_HOST:postgres}:5432/${DB_NAME:ecommerce}
     username: ${POSTGRES_USER:postgres}
     password: ${POSTGRES_PASSWORD:root}
-
     driver-class-name: org.postgresql.Driver
 
   jpa:
@@ -28,12 +29,11 @@ spring:
         dialect: org.hibernate.dialect.PostgreSQLDialect
 
 aws:
-  region: ap-southeast-1
+  region: us-east-1
   s3:
-    bucket: ecommerce-product-images2
+    bucket: qhuy-bucket-tuan10
   access-key: ${AWS_ACCESS_KEY}
   secret-key: ${AWS_SECRET_KEY}
-
 
 logging:
   level:
