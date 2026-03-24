@@ -5,7 +5,7 @@ services:
   postgres:
     image: postgres:15
     container_name: ecommerce-postgres
-  
+
     environment:
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_USER: postgres
@@ -58,26 +58,29 @@ services:
     environment:
       - REDIS_HOST=redis
       - AUTH_SERVICE_URL=auth-service:8081
+      - USER_SERVICE_URL=user-service:8082
       - PRODUCT_SERVICE_URL=product-service:8083
     depends_on:
       - auth-service
+      - user-service
       - product-service
       - redis
+
 
   auth-service:
     build: ./auth-service
     container_name: auth-service
-
+    env_file:
+      - .env
     networks:
       - app-network
     ports:
       - "8081:8081"
-    env_file:
-      - .env
     environment:
       - POSTGRES_HOST=postgres
       - REDIS_HOST=redis
-      - DB_NAME=user_db
+      - DB_NAME=ecommerce
+
 
   user-service:
     build: ./user-service
@@ -86,8 +89,19 @@ services:
       - .env
     networks:
       - app-network
+    depends_on:
+      - postgres
+      - redis
     ports:
       - "8082:8082"
+    environment:
+      - POSTGRES_HOST=postgres
+      - REDIS_HOST=redis
+      - DB_NAME=ecommerce
+      - AWS_ACCESS_KEY=${AWS_ACCESS_KEY_ID}
+      - AWS_SECRET_KEY=${AWS_SECRET_ACCESS_KEY}
+      - AWS_REGION=ap-southeast-1
+
 
   product-service:
     build: ./product-service
@@ -120,6 +134,8 @@ services:
     build: ./order-service
     env_file:
       - .env
+    environment:
+      - DB_NAME=order_db
     networks:
       - app-network
     ports:

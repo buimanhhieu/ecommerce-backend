@@ -1,0 +1,26 @@
+package com.ecommerce.user_service.service;
+
+import com.ecommerce.user_service.dto.AddressRequest;
+import com.ecommerce.user_service.dto.AddressResponse;
+import com.ecommerce.user_service.dto.UserProfileRequest;
+import com.ecommerce.user_service.dto.UserResponse;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.util.List;
+
+public interface UserService {
+    
+    UserResponse getProfile(String userId);
+    
+    UserResponse updateProfile(String userId, UserProfileRequest request);
+    
+    String uploadAvatar(String userId, MultipartFile file);
+    
+    AddressResponse addAddress(String userId, AddressRequest request);
+    
+    List<AddressResponse> getAddresses(String userId);
+    
+    AddressResponse updateAddress(String userId, Long addressId, AddressRequest request);
+    
+    void deleteAddress(String userId, Long addressId);
+}
