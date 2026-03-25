@@ -1,0 +1,157 @@
+package com.ecommerce.user_service.service.impl;
+
+import com.ecommerce.user_service.dto.AddressRequest;
+import com.ecommerce.user_service.dto.AddressResponse;
+import com.ecommerce.user_service.dto.UserProfileRequest;
+import com.ecommerce.user_service.dto.UserResponse;
+import com.ecommerce.user_service.entity.Address;
+import com.ecommerce.user_service.entity.User;
+import com.ecommerce.user_service.exception.ResourceNotFoundException;
+import com.ecommerce.user_service.repository.AddressRepository;
+import com.ecommerce.user_service.repository.UserRepository;
+import com.ecommerce.user_service.service.S3Service;
+import com.ecommerce.user_service.service.UserService;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.util.List;
+import java.util.stream.Collectors;
+
+@Service
+@RequiredArgsConstructor
+@Slf4j
+public class UserServiceImpl implements UserService {
+
+    private final UserRepository userRepository;
+    private final AddressRepository addressRepository;
+    private final S3Service s3Service;
+
+    @Override
+    @Transactional(readOnly = true)
+    public UserResponse getProfile(String userId) {
+        User user = getUserOrCreate(userId);
+        return mapToUserResponse(user);
+    }
+
+    @Override
+    @Transactional
+    public UserResponse updateProfile(String userId, UserProfileRequest request) {
+        User user = getUserOrCreate(userId);
+        user.setName(request.getName());
+        user.setPhone(request.getPhone());
+        User updatedUser = userRepository.save(user);
+        return mapToUserResponse(updatedUser);
+    }
+
+    @Override
+    @Transactional
+    public String uploadAvatar(String userId, MultipartFile file) {
+        User user = getUserOrCreate(userId);
+        String avatarUrl = s3Service.uploadFile(file);
+        user.setAvatarUrl(avatarUrl);
+        userRepository.save(user);
+        return avatarUrl;
+    }
+
+    @Override
+    @Transactional
+    public AddressResponse addAddress(String userId, AddressRequest request) {
+        User user = getUserOrCreate(userId);
+        
+        if (Boolean.TRUE.equals(request.getIsDefault())) {
+            unsetOtherDefaultAddresses(userId);
+        }
+
+        Address address = Address.builder()
+                .user(user)
+                .receiverName(request.getReceiverName())
+                .phone(request.getPhone())
+                .province(request.getProvince())
+                .district(request.getDistrict())
+                .street(request.getStreet())
+                .isDefault(request.getIsDefault() != null ? request.getIsDefault() : false)
+                .build();
+                
+        Address savedAddress = addressRepository.save(address);
+        return mapToAddressResponse(savedAddress);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<AddressResponse> getAddresses(String userId) {
+        return addressRepository.findByUserId(userId).stream()
+                .map(this::mapToAddressResponse)
+                .collect(Collectors.toList());
+    }
+
+    @Override
+    @Transactional
+    public AddressResponse updateAddress(String userId, Long addressId, AddressRequest request) {
+        Address address = addressRepository.findByIdAndUserId(addressId, userId)
+                .orElseThrow(() -> new ResourceNotFoundException("Address not found or does not belong to user"));
+
+        if (Boolean.TRUE.equals(request.getIsDefault()) && !Boolean.TRUE.equals(address.getIsDefault())) {
+            unsetOtherDefaultAddresses(userId);
+        }
+
+        address.setReceiverName(request.getReceiverName());
+        address.setPhone(request.getPhone());
+        address.setProvince(request.getProvince());
+        address.setDistrict(request.getDistrict());
+        address.setStreet(request.getStreet());
+        if (request.getIsDefault() != null) {
+            address.setIsDefault(request.getIsDefault());
+        }
+
+        Address updatedAddress = addressRepository.save(address);
+        return mapToAddressResponse(updatedAddress);
+    }
+
+    @Override
+    @Transactional
+    public void deleteAddress(String userId, Long addressId) {
+        Address address = addressRepository.findByIdAndUserId(addressId, userId)
+                .orElseThrow(() -> new ResourceNotFoundException("Address not found or does not belong to user"));
+        addressRepository.delete(address);
+    }
+    
+    private void unsetOtherDefaultAddresses(String userId) {
+        List<Address> defaultAddresses = addressRepository.findByUserIdAndIsDefaultTrue(userId);
+        for (Address addr : defaultAddresses) {
+            addr.setIsDefault(false);
+            addressRepository.save(addr);
+        }
+    }
+
+    private User getUserOrCreate(String userId) {
+        return userRepository.findById(userId)
+                .orElseGet(() -> {
+                    User newUser = User.builder().id(userId).build();
+                    return userRepository.save(newUser);
+                });
+    }
+
+    private UserResponse mapToUserResponse(User user) {
+        return UserResponse.builder()
+                .id(user.getId())
+                .name(user.getName())
+                .phone(user.getPhone())
+                .avatarUrl(user.getAvatarUrl())
+                .build();
+    }
+
+    private AddressResponse mapToAddressResponse(Address address) {
+        return AddressResponse.builder()
+                .id(address.getId())
+                .receiverName(address.getReceiverName())
+                .phone(address.getPhone())
+                .province(address.getProvince())
+                .district(address.getDistrict())
+                .street(address.getStreet())
+                .isDefault(address.getIsDefault())
+                .build();
+    }
+}
