@@ -123,8 +123,11 @@ const updateLastMessage = async (conversation, message) => {
       TableName: TABLE,
       Key: { PK: conversation.PK, SK: conversation.SK },
       UpdateExpression:
-        'SET lastMessage = :msg, lastMessageAt = :ts, ttl = :ttl' +
+        'SET lastMessage = :msg, lastMessageAt = :ts, #ttl = :ttl' +
         (isFromUser ? ', unreadSeller = unreadSeller + :one' : ', unreadUser = unreadUser + :one'),
+      ExpressionAttributeNames: {
+        '#ttl': 'ttl',
+      },
       ExpressionAttributeValues: {
         ':msg': message.content.substring(0, 100),
         ':ts': Date.now(),
