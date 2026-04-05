@@ -84,6 +84,13 @@ spring:
           filters:
             - RewritePath=/api/notifications(?<segment>/?.*), /notifications$\{segment}
 
+        - id: chat-service
+          uri: http://${CHAT_SERVICE_URL:chat-service:8088}
+          predicates:
+            - Path=/api/chat/**
+          filters:
+            - RewritePath=/api/chat(?<segment>/?.*), /chat$\{segment}
+
 # Logging Configuration
 logging:
   level:
