@@ -1,5 +1,6 @@
 const conversationModel = require('../models/conversationModel');
 const messageModel = require('../models/messageModel');
+const { publishNewMessage } = require('./notificationService');
 
 const getOrCreateConversation = async ({ userId, userRole, sellerId, productId }) => {
   let targetUserId, targetSellerId;
@@ -58,6 +59,15 @@ const sendMessage = async ({ conversationId, senderId, senderRole, type, content
   });
 
   await conversationModel.updateLastMessage(conversation, message);
+
+  const recipientId = senderId === conversation.userId ? conversation.sellerId : conversation.userId;
+  publishNewMessage({
+    toUserId: recipientId,
+    fromUserId: senderId,
+    conversationId,
+    preview: content,
+    type,
+  });
 
   return { message, conversation };
 };
