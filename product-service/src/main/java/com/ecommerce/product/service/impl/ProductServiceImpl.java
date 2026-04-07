@@ -126,8 +126,8 @@ public class ProductServiceImpl implements ProductService {
     }
 
     @Override
-    public Page<ProductResponse> filterAndSearchProducts(String keyword, String categoryId, Double minPrice, Double maxPrice, Pageable pageable) {
-        log.info("Tìm kiếm sản phẩm với keyword: {}, categoryId: {}, price: {} - {}", keyword, categoryId, minPrice, maxPrice);
+    public Page<ProductResponse> filterAndSearchProducts(String keyword, String categoryId, String sellerId, Double minPrice, Double maxPrice, Pageable pageable) {
+        log.info("Tìm kiếm sản phẩm với keyword: {}, categoryId: {}, sellerId: {}, price: {} - {}", keyword, categoryId, sellerId, minPrice, maxPrice);
 
         // Chuyển đổi Double sang BigDecimal để tính toán chính xác tiền tệ
         BigDecimal min = minPrice != null ? BigDecimal.valueOf(minPrice) : null;
@@ -136,6 +136,7 @@ public class ProductServiceImpl implements ProductService {
         Page<Product> productPage = productRepository.searchProducts(
                 keyword,
                 categoryId,
+                sellerId,
                 ProductStatus.ACTIVE,
                 min,
                 max,
