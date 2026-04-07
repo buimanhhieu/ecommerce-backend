@@ -13,6 +13,7 @@ import com.ecommerce.auth_service.repository.RefreshTokenRepository;
 import com.ecommerce.auth_service.repository.UserProfileRepository;
 import com.ecommerce.auth_service.repository.UserRepository;
 import com.ecommerce.auth_service.service.AuthService;
+import com.ecommerce.auth_service.service.EmailService;
 import com.ecommerce.auth_service.service.JwtService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -37,6 +38,7 @@ public class AuthServiceImpl implements AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final StringRedisTemplate redisTemplate;
+    private final EmailService emailService;
 
     @Override
     @Transactional
@@ -61,7 +63,21 @@ public class AuthServiceImpl implements AuthService {
                 .build();
         userProfileRepository.save(profile);
 
-        log.info("User registered successfully: {} with role: {}", savedUser.getEmail(), role);
+        // Generate 6-digit verification code
+        String code = String.format("%06d", new java.util.Random().nextInt(999999));
+        
+        // Save to Redis with 15 minutes expiration
+        redisTemplate.opsForValue().set(
+                "verify-email:" + savedUser.getEmail(), 
+                code, 
+                15, 
+                TimeUnit.MINUTES
+        );
+        
+        // Send email
+        emailService.sendVerificationEmail(savedUser.getEmail(), code);
+
+        log.info("User registered successfully: {} with role: {}, verification code sent", savedUser.getEmail(), role);
     }
 
     @Override
@@ -156,11 +172,20 @@ public class AuthServiceImpl implements AuthService {
 
     @Override
     @Transactional
-    public void verifyEmail(String email) {
+    public void verifyEmail(String email, String code) {
+        String storedCode = redisTemplate.opsForValue().get("verify-email:" + email);
+        if (storedCode == null || !storedCode.equals(code)) {
+            throw new RuntimeException("INVALID_VERIFICATION_CODE");
+        }
+
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new RuntimeException("USER_NOT_FOUND"));
+        
         user.setEmailVerified(true);
         userRepository.save(user);
+        
+        redisTemplate.delete("verify-email:" + email);
+        log.info("Email verified successfully for user: {}", email);
     }
 
     @Override

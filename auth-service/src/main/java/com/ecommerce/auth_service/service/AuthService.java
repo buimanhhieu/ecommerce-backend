@@ -11,6 +11,6 @@ public interface AuthService {
     AuthResponse login(LoginRequest request);
     AuthResponse refreshToken(RefreshTokenRequest request);
     void logout(String token);
-    void verifyEmail(String email);
+    void verifyEmail(String email, String code);
     void changePassword(String userId, ChangePasswordRequest request);
 }
