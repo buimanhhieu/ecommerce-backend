@@ -88,12 +88,13 @@ public class ProductController {
     /**
      * GET /api/products
      * Tìm kiếm và Lọc sản phẩm (Phân trang)
-     * URL Ví dụ: GET /api/products?keyword=iphone&categoryId=88&minPrice=100&page=0&size=20
+     * URL Ví dụ: GET /api/products?keyword=iphone&categoryId=88&sellerId=seller-123&minPrice=100&page=0&size=20
      */
     @GetMapping
     public ResponseEntity<Page<ProductResponse>> getProducts(
             @RequestParam(value = "keyword", required = false) String keyword,
             @RequestParam(value = "categoryId", required = false) String categoryId,
+            @RequestParam(value = "sellerId", required = false) String sellerId,
             @RequestParam(value = "minPrice", required = false) Double minPrice,
             @RequestParam(value = "maxPrice", required = false) Double maxPrice,
             @RequestParam(value = "page", defaultValue = "0") int page,
@@ -101,7 +102,7 @@ public class ProductController {
 
         Pageable pageable = PageRequest.of(page, size);
 
-        Page<ProductResponse> products = productService.filterAndSearchProducts(keyword, categoryId, minPrice, maxPrice, pageable);
+        Page<ProductResponse> products = productService.filterAndSearchProducts(keyword, categoryId, sellerId, minPrice, maxPrice, pageable);
         return ResponseEntity.ok(products);
     }
 
