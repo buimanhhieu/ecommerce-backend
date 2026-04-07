@@ -21,9 +21,12 @@ public class AuthController {
     private final JwtService jwtService;
 
     @PostMapping("/register")
-    public ResponseEntity<String> register(@Valid @RequestBody RegisterRequest request) {
+    public ResponseEntity<java.util.Map<String, String>> register(@Valid @RequestBody RegisterRequest request) {
         authService.register(request);
-        return ResponseEntity.ok("User registered successfully");
+        return ResponseEntity.ok(java.util.Map.of(
+                "email", request.getEmail(),
+                "message", "User registered successfully. Please check your email for the verification code."
+        ));
     }
 
     @PostMapping("/login")
@@ -45,8 +48,8 @@ public class AuthController {
     }
 
     @PostMapping("/verify-email")
-    public ResponseEntity<String> verifyEmail(@RequestParam String email) {
-        authService.verifyEmail(email);
+    public ResponseEntity<String> verifyEmail(@RequestParam String email, @RequestParam String code) {
+        authService.verifyEmail(email, code);
         return ResponseEntity.ok("Email verified successfully");
     }
 

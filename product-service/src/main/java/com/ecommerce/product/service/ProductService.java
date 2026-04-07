@@ -22,8 +22,8 @@ public interface ProductService {
     //Lấy thông tin chi tiết 1 sản phẩm
     ProductResponse getProductById(String productId);
 
-    // Lọc và tìm kiếm phân trang (Có giá Min, Max, Category)
-    Page<ProductResponse> filterAndSearchProducts(String keyword, String categoryId, Double minPrice, Double maxPrice, Pageable pageable);
+    // Lọc và tìm kiếm phân trang (Có giá Min, Max, Category, Seller)
+    Page<ProductResponse> filterAndSearchProducts(String keyword, String categoryId, String sellerId, Double minPrice, Double maxPrice, Pageable pageable);
 
     // ADMIN/SELLER: Xóa sản phẩm
     void deleteProduct(String productId, String sellerId);

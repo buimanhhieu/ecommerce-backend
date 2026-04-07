@@ -34,14 +34,16 @@ public interface ProductRepository extends JpaRepository<Product, String> {
 
     // 6. Lọc sản phẩm theo Danh mục + Khoảng giá min/max + Trạng thái ACTIVE (Có phân trang)
         @Query("SELECT p FROM Product p WHERE " +
-           "(CAST(:keyword AS string) IS NULL OR UPPER(p.name) LIKE UPPER(CONCAT('%', CAST(:keyword AS string), '%'))) AND " +
-           "(:categoryId IS NULL OR p.category.id = :categoryId) AND " +
+           "(COALESCE(:keyword, '') = '' OR UPPER(p.name) LIKE UPPER(CONCAT('%', :keyword, '%'))) AND " +
+           "(COALESCE(:categoryId, '') = '' OR p.category.id = :categoryId) AND " +
+           "(COALESCE(:sellerId, '') = '' OR p.sellerId = :sellerId) AND " +
            "(:minPrice IS NULL OR p.price >= :minPrice) AND " +
            "(:maxPrice IS NULL OR p.price <= :maxPrice) AND " +
            "p.status = :status")
     Page<Product> searchProducts(
             @Param("keyword") String keyword,
             @Param("categoryId") String categoryId,
+            @Param("sellerId") String sellerId,
             @Param("status") ProductStatus status,
             @Param("minPrice") BigDecimal minPrice,
             @Param("maxPrice") BigDecimal maxPrice,
