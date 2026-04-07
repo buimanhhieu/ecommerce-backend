@@ -159,6 +159,28 @@ services:
     ports:
       - "8087:8087"
 
+  chat-service:
+    build: ./chat-service
+    container_name: chat-service
+    networks:
+      - app-network
+    ports:
+      - "8088:8088"
+    env_file:
+      - .env
+    environment:
+      - JWT_SECRET=${JWT_SECRET}
+      - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID}
+      - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY}
+      - AWS_REGION=ap-southeast-2
+      - DYNAMODB_TABLE_CONVERSATIONS=chat_conversations
+      - DYNAMODB_TABLE_MESSAGES=chat_messages
+      - S3_BUCKET_CHAT=ecommerce-chat-service
+      - KAFKA_SERVER=kafka:29092
+      - PORT=8088
+    depends_on:
+      - kafka
+
 networks:
   app-network:
     driver: bridge
