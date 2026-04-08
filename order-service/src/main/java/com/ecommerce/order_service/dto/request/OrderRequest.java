@@ -1,8 +1,18 @@
 package com.ecommerce.order_service.dto.request;
 
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.Positive;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
+import lombok.*;
+import java.util.List;
 
+@Getter
+@Setter
+@Builder
+@AllArgsConstructor
+@NoArgsConstructor
 public class OrderRequest {
 
     @NotBlank(message = "UserId không được để trống")
@@ -11,19 +21,11 @@ public class OrderRequest {
     @Positive(message = "TotalPrice phải > 0")
     private Double totalPrice;
 
-    public String getUserId() {
-        return userId;
-    }
+    @NotEmpty(message = "items không được để trống")
+    @Valid
+    private List<OrderItemRequest> items;
 
-    public void setUserId(String userId) {
-        this.userId = userId;
-    }
-
-    public Double getTotalPrice() {
-        return totalPrice;
-    }
-
-    public void setTotalPrice(Double totalPrice) {
-        this.totalPrice = totalPrice;
-    }
+    @Valid
+    @NotNull(message = "shippingAddress không được để trống")
+    private ShippingAddressRequest shippingAddress;
 }

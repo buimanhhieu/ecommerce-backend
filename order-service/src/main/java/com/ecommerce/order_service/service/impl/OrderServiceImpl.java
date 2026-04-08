@@ -2,13 +2,19 @@ package com.ecommerce.order_service.service.impl;
 
 import com.ecommerce.order_service.dto.request.OrderRequest;
 import com.ecommerce.order_service.dto.response.OrderResponse;
+import com.ecommerce.order_service.dto.response.OrderItemResponse;
+import com.ecommerce.order_service.dto.response.ShippingAddressResponse;
 import com.ecommerce.order_service.entity.Order;
+import com.ecommerce.order_service.entity.OrderItem;
+import com.ecommerce.order_service.entity.ShippingAddress;
 import com.ecommerce.order_service.exception.CustomException;
 import com.ecommerce.order_service.repository.OrderRepository;
+import com.ecommerce.order_service.repository.OrderItemRepository;
 import com.ecommerce.order_service.service.OrderService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
@@ -17,16 +23,49 @@ import java.util.List;
 public class OrderServiceImpl implements OrderService {
 
     private final OrderRepository repository;
+    private final OrderItemRepository orderItemRepository;
 
     @Override
+    @Transactional
     public OrderResponse create(OrderRequest request) {
+        // Build ShippingAddress from request
+        ShippingAddress shippingAddress = ShippingAddress.builder()
+                .fullName(request.getShippingAddress().getFullName())
+                .phoneNumber(request.getShippingAddress().getPhoneNumber())
+                .street(request.getShippingAddress().getStreet())
+                .ward(request.getShippingAddress().getWard())
+                .district(request.getShippingAddress().getDistrict())
+                .province(request.getShippingAddress().getProvince())
+                .postalCode(request.getShippingAddress().getPostalCode())
+                .build();
+
+        // Create Order
         Order order = Order.builder()
                 .userId(request.getUserId())
                 .totalPrice(request.getTotalPrice())
-                .status("CREATED")
+                .status("PENDING")
+                .shippingAddress(shippingAddress)
                 .build();
 
-        return mapToResponse(repository.save(order));
+        Order savedOrder = repository.save(order);
+
+        // Create OrderItems
+        if (request.getItems() != null && !request.getItems().isEmpty()) {
+            request.getItems().forEach(itemRequest -> {
+                OrderItem item = OrderItem.builder()
+                        .order(savedOrder)
+                        .productId(itemRequest.getProductId())
+                        .productName(itemRequest.getProductName())
+                        .productImage(itemRequest.getProductImage())
+                        .quantity(itemRequest.getQuantity())
+                        .price(itemRequest.getPrice())
+                        .variantId(itemRequest.getVariantId())
+                        .build();
+                orderItemRepository.save(item);
+            });
+        }
+
+        return mapToResponse(savedOrder);
     }
 
     @Override
@@ -38,6 +77,7 @@ public class OrderServiceImpl implements OrderService {
     }
 
     @Override
+    @Transactional
     public OrderResponse getById(String id) {
         Order order = repository.findById(id)
                 .orElseThrow(() -> new CustomException("Order not found", HttpStatus.NOT_FOUND));
@@ -46,16 +86,32 @@ public class OrderServiceImpl implements OrderService {
     }
 
     @Override
+    @Transactional
     public OrderResponse update(String id, OrderRequest request) {
         Order order = repository.findById(id)
                 .orElseThrow(() -> new CustomException("Order not found", HttpStatus.NOT_FOUND));
 
         order.setTotalPrice(request.getTotalPrice());
 
+        // Update ShippingAddress
+        if (request.getShippingAddress() != null) {
+            ShippingAddress address = ShippingAddress.builder()
+                    .fullName(request.getShippingAddress().getFullName())
+                    .phoneNumber(request.getShippingAddress().getPhoneNumber())
+                    .street(request.getShippingAddress().getStreet())
+                    .ward(request.getShippingAddress().getWard())
+                    .district(request.getShippingAddress().getDistrict())
+                    .province(request.getShippingAddress().getProvince())
+                    .postalCode(request.getShippingAddress().getPostalCode())
+                    .build();
+            order.setShippingAddress(address);
+        }
+
         return mapToResponse(repository.save(order));
     }
 
     @Override
+    @Transactional
     public void delete(String id) {
         if (!repository.existsById(id)) {
             throw new CustomException("Order not found", HttpStatus.NOT_FOUND);
@@ -64,11 +120,44 @@ public class OrderServiceImpl implements OrderService {
     }
 
     private OrderResponse mapToResponse(Order order) {
+        List<OrderItemResponse> itemsResponse = order.getItems() != null ?
+                order.getItems().stream()
+                        .map(item -> OrderItemResponse.builder()
+                                .id(item.getId())
+                                .productId(item.getProductId())
+                                .productName(item.getProductName())
+                                .productImage(item.getProductImage())
+                                .quantity(item.getQuantity())
+                                .price(item.getPrice())
+                                .variantId(item.getVariantId())
+                                .subtotal(item.getSubtotal())
+                                .build())
+                        .toList()
+                : List.of();
+
+        ShippingAddressResponse addressResponse = null;
+        if (order.getShippingAddress() != null) {
+            addressResponse = ShippingAddressResponse.builder()
+                    .fullName(order.getShippingAddress().getFullName())
+                    .phoneNumber(order.getShippingAddress().getPhoneNumber())
+                    .street(order.getShippingAddress().getStreet())
+                    .ward(order.getShippingAddress().getWard())
+                    .district(order.getShippingAddress().getDistrict())
+                    .province(order.getShippingAddress().getProvince())
+                    .postalCode(order.getShippingAddress().getPostalCode())
+                    .fullAddress(order.getShippingAddress().getFullAddress())
+                    .build();
+        }
+
         return OrderResponse.builder()
                 .id(order.getId())
                 .userId(order.getUserId())
                 .totalPrice(order.getTotalPrice())
                 .status(order.getStatus())
+                .shippingAddress(addressResponse)
+                .items(itemsResponse)
+                .createdAt(order.getCreatedAt())
+                .updatedAt(order.getUpdatedAt())
                 .build();
     }
 }
