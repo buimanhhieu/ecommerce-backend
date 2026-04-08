@@ -538,6 +538,116 @@
 
 ---
 
+## 🛒 Cart Service
+
+### Get Cart
+**Description**: Lấy giỏ hàng hiện tại của người dùng.
+
+- **Method**: `GET`
+- **Endpoint**: `/api/cart`
+- **Authentication**: `X-User-Id` header required
+
+**Expected Response**:
+```json
+{
+  "success": true,
+  "data": {
+    "userId": "user-xyz",
+    "items": [
+      {
+        "id": "item-123",
+        "productId": "prod-123",
+        "name": "Áo Thun Nam",
+        "price": 150000,
+        "quantity": 2,
+        "subtotal": 300000
+      }
+    ],
+    "totalQuantity": 2,
+    "totalPrice": 300000
+  },
+  "message": "success"
+}
+```
+
+---
+
+### Add Cart Item
+**Description**: Thêm một sản phẩm vào giỏ hàng.
+
+- **Method**: `POST`
+- **Endpoint**: `/api/cart/items` or `/api/cart/add`
+- **Authentication**: `X-User-Id` header required
+
+**Request Body** (JSON):
+```json
+{
+  "productId": "prod-123",
+  "quantity": 2
+}
+```
+
+**Expected Response**:
+```json
+{
+  "success": true,
+  "message": "Item added"
+}
+```
+
+---
+
+### Update Cart Item Quantity
+**Description**: Cập nhật số lượng sản phẩm trong giỏ hàng.
+
+- **Method**: `PUT`
+- **Endpoint**: `/api/cart/items/{{item_id}}?quantity=3`
+- **Authentication**: `X-User-Id` header required
+
+**Expected Response**:
+```json
+{
+  "success": true,
+  "message": "Updated"
+}
+```
+
+---
+
+### Remove Cart Item
+**Description**: Xóa một mục khỏi giỏ hàng.
+
+- **Method**: `DELETE`
+- **Endpoint**: `/api/cart/items/{{item_id}}`
+- **Authentication**: `X-User-Id` header required
+
+**Expected Response**:
+```json
+{
+  "success": true,
+  "message": "Deleted"
+}
+```
+
+---
+
+### Clear Cart
+**Description**: Xóa toàn bộ giỏ hàng hiện tại.
+
+- **Method**: `DELETE`
+- **Endpoint**: `/api/cart`
+- **Authentication**: `X-User-Id` header required
+
+**Expected Response**:
+```json
+{
+  "success": true,
+  "message": "Cart cleared"
+}
+```
+
+---
+
 ## 🛒 Order Service
 
 ### Create Order

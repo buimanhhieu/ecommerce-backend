@@ -1,8 +1,10 @@
 const { Server } = require('socket.io');
 const jwt = require('jsonwebtoken');
 
+let io;
+
 const initSocket = (httpServer) => {
-  const io = new Server(httpServer, {
+  io = new Server(httpServer, {
     cors: {
       origin: '*',
       methods: ['GET', 'POST'],
@@ -28,4 +30,9 @@ const initSocket = (httpServer) => {
   return io;
 };
 
-module.exports = { initSocket };
+const getIO = () => {
+  if (!io) throw new Error('Socket.IO not initialized');
+  return io;
+};
+
+module.exports = { initSocket, getIO };
