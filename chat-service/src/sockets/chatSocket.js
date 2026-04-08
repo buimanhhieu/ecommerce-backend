@@ -4,6 +4,9 @@ const registerChatHandlers = (io) => {
   io.on('connection', (socket) => {
     console.log(`User connected: ${socket.userId} (${socket.userRole})`);
 
+    // Join personal notification room so user receives notifications from any conversation
+    socket.join(`user:${socket.userId}`);
+
     socket.on('join_conversation', ({ conversationId }) => {
       socket.join(conversationId);
       console.log(`${socket.userId} joined room ${conversationId}`);
@@ -11,7 +14,7 @@ const registerChatHandlers = (io) => {
 
     socket.on('send_message', async ({ conversationId, type, content }) => {
       try {
-        const { message } = await chatService.sendMessage({
+        const { message, conversation } = await chatService.sendMessage({
           conversationId,
           senderId: socket.userId,
           senderRole: socket.userRole,
@@ -19,7 +22,21 @@ const registerChatHandlers = (io) => {
           content,
         });
 
+        // Broadcast message to all clients in the conversation room
         io.to(conversationId).emit('new_message', { message });
+
+        // Send real-time notification to recipient's personal room
+        const recipientId =
+          socket.userId === conversation.userId ? conversation.sellerId : conversation.userId;
+
+        io.to(`user:${recipientId}`).emit('new_notification', {
+          conversationId,
+          fromUserId: socket.userId,
+          fromRole: socket.userRole,
+          preview: typeof content === 'string' ? content.substring(0, 50) : '',
+          type: type || 'TEXT',
+          timestamp: message.createdAt,
+        });
       } catch (err) {
         socket.emit('error', { message: err.message });
       }
