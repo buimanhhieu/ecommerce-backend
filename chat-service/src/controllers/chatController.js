@@ -1,4 +1,5 @@
 const chatService = require('../services/chatService');
+const { getIO } = require('../config/socket');
 
 const createConversation = async (req, res) => {
   try {
@@ -60,13 +61,37 @@ const sendMessage = async (req, res) => {
       return res.status(400).json({ success: false, error: 'content is required' });
     }
 
-    const { message } = await chatService.sendMessage({
+    const { message, conversation } = await chatService.sendMessage({
       conversationId: req.params.id,
       senderId: req.userId,
       senderRole: req.userRole,
       type: type || 'TEXT',
       content,
     });
+
+    // Emit real-time events via WebSocket
+    try {
+      const io = getIO();
+      const conversationId = req.params.id;
+
+      // Push message to conversation room (clients already in the chat)
+      io.to(conversationId).emit('new_message', { message });
+
+      // Push notification to recipient's personal room
+      const recipientId =
+        req.userId === conversation.userId ? conversation.sellerId : conversation.userId;
+
+      io.to(`user:${recipientId}`).emit('new_notification', {
+        conversationId,
+        fromUserId: req.userId,
+        fromRole: req.userRole,
+        preview: typeof content === 'string' ? content.substring(0, 50) : '',
+        type: type || 'TEXT',
+        timestamp: message.createdAt,
+      });
+    } catch (_) {
+      // WebSocket not available (e.g. during tests) — REST response still succeeds
+    }
 
     res.status(201).json({ success: true, data: message });
   } catch (err) {
