@@ -29,4 +29,5 @@ public class ProductResponse {
     private ProductStatus status;
     private LocalDate createdAt;
     private List<String> images;
+    private String sellerId;
 }
