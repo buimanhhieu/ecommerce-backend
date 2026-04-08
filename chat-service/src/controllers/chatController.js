@@ -1,11 +1,13 @@
-const chatService = require('../services/chatService');
-const { getIO } = require('../config/socket');
+const chatService = require("../services/chatService");
+const { getIO } = require("../config/socket");
 
 const createConversation = async (req, res) => {
   try {
     const { sellerId, productId } = req.body;
     if (!sellerId) {
-      return res.status(400).json({ success: false, error: 'sellerId is required' });
+      return res
+        .status(400)
+        .json({ success: false, error: "sellerId is required" });
     }
 
     const conversation = await chatService.getOrCreateConversation({
@@ -23,8 +25,11 @@ const createConversation = async (req, res) => {
 
 const getConversations = async (req, res) => {
   try {
-    const conversations = await chatService.getConversations(req.userId, req.userRole);
-    res.json({ success: true, data: conversations });
+    const conversations = await chatService.getConversations(
+      req.userId,
+      req.userRole,
+    );
+    res.json(conversations);
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
@@ -32,9 +37,14 @@ const getConversations = async (req, res) => {
 
 const getConversationDetail = async (req, res) => {
   try {
-    const conversation = await chatService.getConversationDetail(req.params.id, req.userId);
+    const conversation = await chatService.getConversationDetail(
+      req.params.id,
+      req.userId,
+    );
     if (!conversation) {
-      return res.status(404).json({ success: false, error: 'Conversation not found' });
+      return res
+        .status(404)
+        .json({ success: false, error: "Conversation not found" });
     }
     res.json({ success: true, data: conversation });
   } catch (err) {
@@ -47,7 +57,12 @@ const getMessages = async (req, res) => {
     const limit = parseInt(req.query.limit) || 20;
     const lastKey = req.query.lastKey || null;
 
-    const result = await chatService.getMessages(req.params.id, req.userId, limit, lastKey);
+    const result = await chatService.getMessages(
+      req.params.id,
+      req.userId,
+      limit,
+      lastKey,
+    );
     res.json({ success: true, ...result });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
@@ -58,14 +73,16 @@ const sendMessage = async (req, res) => {
   try {
     const { type, content } = req.body;
     if (!content) {
-      return res.status(400).json({ success: false, error: 'content is required' });
+      return res
+        .status(400)
+        .json({ success: false, error: "content is required" });
     }
 
     const { message, conversation } = await chatService.sendMessage({
       conversationId: req.params.id,
       senderId: req.userId,
       senderRole: req.userRole,
-      type: type || 'TEXT',
+      type: type || "TEXT",
       content,
     });
 
@@ -75,18 +92,20 @@ const sendMessage = async (req, res) => {
       const conversationId = req.params.id;
 
       // Push message to conversation room (clients already in the chat)
-      io.to(conversationId).emit('new_message', { message });
+      io.to(conversationId).emit("new_message", { message });
 
       // Push notification to recipient's personal room
       const recipientId =
-        req.userId === conversation.userId ? conversation.sellerId : conversation.userId;
+        req.userId === conversation.userId
+          ? conversation.sellerId
+          : conversation.userId;
 
-      io.to(`user:${recipientId}`).emit('new_notification', {
+      io.to(`user:${recipientId}`).emit("new_notification", {
         conversationId,
         fromUserId: req.userId,
         fromRole: req.userRole,
-        preview: typeof content === 'string' ? content.substring(0, 50) : '',
-        type: type || 'TEXT',
+        preview: typeof content === "string" ? content.substring(0, 50) : "",
+        type: type || "TEXT",
         timestamp: message.createdAt,
       });
     } catch (_) {
@@ -102,7 +121,7 @@ const sendMessage = async (req, res) => {
 const markAsRead = async (req, res) => {
   try {
     await chatService.markAsRead(req.params.id, req.userId, req.userRole);
-    res.json({ success: true, message: 'Marked as read' });
+    res.json({ success: true, message: "Marked as read" });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }

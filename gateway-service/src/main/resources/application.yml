@@ -11,21 +11,29 @@ spring:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
 
-
-
   cloud:
     gateway:
+      # CORS Configuration (Centralized here for all services)
+      # Note: This handles CORS for ALL requests through the gateway at /api/*
+      # For direct service access (e.g., http://localhost:8087/notifications),
+      # CORS must be configured at the service level (@CrossOrigin or CorsConfig bean)
       globalcors:
         corsConfigurations:
           '[/**]':
-            allowedOrigins: "*"
+            allowedOrigins: 
+              - "http://localhost:5173"
+              - "http://localhost:3000"
+              - "http://localhost:4173"
             allowedMethods:
               - GET
               - POST
               - PUT
               - DELETE
               - OPTIONS
+              - PATCH
             allowedHeaders: "*"
+            allowCredentials: true
+            maxAge: 3600
       default-filters:
         - name: RequestRateLimiter
           args:

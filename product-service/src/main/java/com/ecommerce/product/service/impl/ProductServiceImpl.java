@@ -182,6 +182,7 @@ public class ProductServiceImpl implements ProductService {
                 .status(product.getStatus())
                 .createdAt(product.getCreatedAt() != null ? java.time.LocalDate.from(product.getCreatedAt()) : null)
                 .images(imageUrls)
+                .sellerId(product.getSellerId())
                 .build();
     }
 

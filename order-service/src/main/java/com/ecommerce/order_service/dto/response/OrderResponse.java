@@ -1,6 +1,8 @@
 package com.ecommerce.order_service.dto.response;
 
 import lombok.*;
+import java.time.LocalDateTime;
+import java.util.List;
 
 @Getter
 @Setter
@@ -10,7 +12,18 @@ import lombok.*;
 public class OrderResponse {
 
     private String id;
+
     private String userId;
+
     private Double totalPrice;
+
     private String status;
+
+    private ShippingAddressResponse shippingAddress;
+
+    private List<OrderItemResponse> items;
+
+    private LocalDateTime createdAt;
+
+    private LocalDateTime updatedAt;
 }
