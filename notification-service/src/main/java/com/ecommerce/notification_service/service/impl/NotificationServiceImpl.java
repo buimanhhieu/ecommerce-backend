@@ -7,6 +7,7 @@ import com.ecommerce.notification_service.repository.NotificationRepository;
 import com.ecommerce.notification_service.service.NotificationService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -18,6 +19,7 @@ import java.util.stream.Collectors;
 public class NotificationServiceImpl implements NotificationService {
 
     private final NotificationRepository notificationRepository;
+    private final SimpMessagingTemplate messagingTemplate;
 
     @Override
     public void createAndSaveNotification(NotificationRequest request) {
@@ -31,6 +33,13 @@ public class NotificationServiceImpl implements NotificationService {
         notificationRepository.save(notification);
         log.info("📧 [EMAIL MOCK] To: {} | Subject: {} | Body: {}",
                 request.getUserId(), request.getTitle(), request.getMessage());
+
+        // Push real-time notification qua WebSocket
+        messagingTemplate.convertAndSend(
+                "/topic/notifications/" + request.getUserId(),
+                toResponse(notification)
+        );
+        log.info("🔔 [WS] Pushed notification to /topic/notifications/{}", request.getUserId());
     }
 
     @Override
