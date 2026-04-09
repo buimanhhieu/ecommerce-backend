@@ -129,7 +129,6 @@ public class CartServiceImpl implements CartService {
         Cart cart = cartRepository.findByUserId(userId)
                 .orElseThrow(() -> new CartNotFoundException("Cart not found"));
 
-        cart.getItems().clear();
-        cartRepository.save(cart);
+        cartItemRepository.deleteByCartId(cart.getId());
     }
 }
