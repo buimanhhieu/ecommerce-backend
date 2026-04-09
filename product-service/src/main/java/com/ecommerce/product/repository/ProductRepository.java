@@ -2,8 +2,10 @@ package com.ecommerce.product.repository;
 
 import com.ecommerce.product.entity.Product;
 import com.ecommerce.product.entity.ProductStatus;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -11,6 +13,7 @@ import org.springframework.stereotype.Repository;
 import org.springframework.data.domain.Pageable;
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Optional;
 
 @Repository
 public interface ProductRepository extends JpaRepository<Product, String> {
@@ -20,6 +23,11 @@ public interface ProductRepository extends JpaRepository<Product, String> {
 
     // 2. Tìm tất cả sản phẩm của 1 Shop (Người bán)
     List<Product> findBySellerId(String sellerId);
+
+    // Lấy product với Pessimistic Write Lock — dùng khi update rating để tránh race condition
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT p FROM Product p WHERE p.id = :id")
+    Optional<Product> findByIdWithLock(@Param("id") String id);
 
     // 3. Tìm sản phẩm theo tên (Search Product) - Có phân biệt trạng thái ACTIVE
     List<Product> findByNameContainingIgnoreCaseAndStatus(String keyword, ProductStatus status);

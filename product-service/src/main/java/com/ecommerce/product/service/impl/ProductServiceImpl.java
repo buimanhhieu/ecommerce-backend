@@ -237,7 +237,8 @@ public class ProductServiceImpl implements ProductService {
     @Override
     @Transactional
     public void createReview(String productId, com.ecommerce.product.dto.request.ReviewRequest request, String userId) {
-        Product product = productRepository.findById(productId)
+        // Dùng Pessimistic Lock để tránh race condition khi 2 review được submit cùng lúc
+        Product product = productRepository.findByIdWithLock(productId)
                 .orElseThrow(() -> new RuntimeException("Sản phẩm không tồn tại!"));
 
         // Tạo Entity Nhận xét
