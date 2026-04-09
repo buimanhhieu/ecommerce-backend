@@ -53,6 +53,13 @@ public class OrderController {
         return orderService.update(id, request);
     }
 
+    // SELLER hoặc ADMIN cập nhật trạng thái đơn hàng — được bảo vệ tại RoleAuthorizationFilter
+    @PatchMapping("/{id}/status")
+    public OrderResponse updateStatus(@PathVariable String id,
+                                      @RequestParam String status) {
+        return orderService.updateStatus(id, status);
+    }
+
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable String id) {

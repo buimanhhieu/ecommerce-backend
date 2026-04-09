@@ -18,4 +18,6 @@ public interface OrderService {
     OrderResponse update(String id, OrderRequest request);
 
     void delete(String id);
+
+    OrderResponse updateStatus(String id, String status);
 }
