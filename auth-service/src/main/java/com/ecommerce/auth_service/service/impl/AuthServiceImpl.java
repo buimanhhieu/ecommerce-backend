@@ -127,6 +127,12 @@ public class AuthServiceImpl implements AuthService {
     public AuthResponse refreshToken(RefreshTokenRequest request) {
         String requestToken = request.getRefreshToken();
 
+        // Kiểm tra refresh token có trong blacklist không (trường hợp user đã logout)
+        Boolean isBlacklisted = redisTemplate.hasKey("blacklist:" + requestToken);
+        if (Boolean.TRUE.equals(isBlacklisted)) {
+            throw new RuntimeException("TOKEN_REVOKED");
+        }
+
         RefreshToken refreshToken = refreshTokenRepository.findByToken(requestToken)
                 .orElseThrow(() -> new RuntimeException("TOKEN_EXPIRED"));
 
@@ -169,6 +175,18 @@ public class AuthServiceImpl implements AuthService {
                 expirationTime,
                 TimeUnit.MILLISECONDS
         );
+
+        // Xóa refresh token khỏi DB để ngăn dùng lại sau logout
+        try {
+            String userId = jwtService.extractUserId(accessToken);
+            userRepository.findById(userId).ifPresent(user -> {
+                refreshTokenRepository.deleteByUser(user);
+                log.info("Refresh tokens deleted for user: {}", userId);
+            });
+        } catch (Exception e) {
+            log.warn("Could not delete refresh tokens on logout: {}", e.getMessage());
+        }
+
         log.info("Access token added to blacklist");
     }
 
