@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.multipart.MultipartHttpServletRequest;
 import com.ecommerce.user_service.service.S3Service;
 import java.security.Principal;
@@ -31,7 +32,7 @@ public class UserController {
         if (headerUserId != null && !headerUserId.isEmpty()) {
             return headerUserId;
         }
-        return "default-test-user-id";
+        return null;
     }
 
     @GetMapping("/me")
@@ -39,6 +40,7 @@ public class UserController {
             Principal principal,
             @RequestHeader(value = "X-User-Id", required = false) String headerUserId) {
         String userId = resolveUserId(principal, headerUserId);
+        if (userId == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         return ResponseEntity.ok(userService.getProfile(userId));
     }
 
@@ -48,6 +50,7 @@ public class UserController {
             @RequestHeader(value = "X-User-Id", required = false) String headerUserId,
             @RequestBody UserProfileRequest request) {
         String userId = resolveUserId(principal, headerUserId);
+        if (userId == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         return ResponseEntity.ok(userService.updateProfile(userId, request));
     }
 
@@ -57,12 +60,8 @@ public class UserController {
             @RequestHeader(value = "X-User-Id", required = false) String headerUserId,
             @RequestParam("file") MultipartFile file) {
         String userId = resolveUserId(principal, headerUserId);
-        
-        System.out.println("Original filename: " + file.getOriginalFilename());
-        System.out.println("Content-Type: " + file.getContentType());
-        System.out.println("Size: " + file.getSize());
-
-        String imageUrl = s3Service.uploadFile(file);
+        if (userId == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        String imageUrl = userService.uploadAvatar(userId, file);
         return ResponseEntity.ok(imageUrl);
     }
 
@@ -72,6 +71,7 @@ public class UserController {
             @RequestHeader(value = "X-User-Id", required = false) String headerUserId,
             @RequestBody AddressRequest request) {
         String userId = resolveUserId(principal, headerUserId);
+        if (userId == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         return ResponseEntity.ok(userService.addAddress(userId, request));
     }
 
@@ -80,6 +80,7 @@ public class UserController {
             Principal principal,
             @RequestHeader(value = "X-User-Id", required = false) String headerUserId) {
         String userId = resolveUserId(principal, headerUserId);
+        if (userId == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         return ResponseEntity.ok(userService.getAddresses(userId));
     }
 
@@ -90,6 +91,7 @@ public class UserController {
             @PathVariable("id") Long addressId,
             @RequestBody AddressRequest request) {
         String userId = resolveUserId(principal, headerUserId);
+        if (userId == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         return ResponseEntity.ok(userService.updateAddress(userId, addressId, request));
     }
 
@@ -99,6 +101,7 @@ public class UserController {
             @RequestHeader(value = "X-User-Id", required = false) String headerUserId,
             @PathVariable("id") Long addressId) {
         String userId = resolveUserId(principal, headerUserId);
+        if (userId == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         userService.deleteAddress(userId, addressId);
         return ResponseEntity.noContent().build();
     }
