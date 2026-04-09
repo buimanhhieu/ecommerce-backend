@@ -33,7 +33,7 @@ public class ProductController {
             @RequestHeader(value = "X-User-Id", required = false) String sellerId) {
 
         if (sellerId == null || sellerId.isEmpty()) {
-            sellerId = "DEFAULT_SELLER_ID_FOR_TESTING";
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         }
 
         ProductResponse response = productService.createProduct(request, sellerId);
@@ -51,7 +51,7 @@ public class ProductController {
             @RequestHeader(value = "X-User-Id", required = false) String sellerId) {
 
         if (sellerId == null || sellerId.isEmpty()) {
-            sellerId = "DEFAULT_SELLER_ID_FOR_TESTING";
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         }
 
         List<String> imageUrls = productService.uploadProductImages(productId, files, sellerId);
@@ -68,7 +68,7 @@ public class ProductController {
             @RequestHeader(value = "X-User-Id", required = false) String sellerId) {
 
         if (sellerId == null || sellerId.isEmpty()) {
-            sellerId = "DEFAULT_SELLER_ID_FOR_TESTING";
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         }
 
         productService.deleteProduct(productId, sellerId);
@@ -115,7 +115,9 @@ public class ProductController {
             @PathVariable("id") String productId,
             @RequestBody ProductUpdateRequest request,
             @RequestHeader(value = "X-User-Id", required = false) String sellerId) {
-        if (sellerId == null || sellerId.isEmpty()) sellerId = "DEFAULT_SELLER";
+        if (sellerId == null || sellerId.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
         return ResponseEntity.ok(productService.updateProduct(productId, request, sellerId));
     }
 
@@ -128,7 +130,9 @@ public class ProductController {
             @PathVariable("id") String productId,
             @Valid @RequestBody com.ecommerce.product.dto.request.VariantRequest request,
             @RequestHeader(value = "X-User-Id", required = false) String sellerId) {
-        if (sellerId == null || sellerId.isEmpty()) sellerId = "DEFAULT_SELLER";
+        if (sellerId == null || sellerId.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
         productService.createVariant(productId, request, sellerId);
         return new ResponseEntity<>("Thêm phân loại thành công!", HttpStatus.CREATED);
     }
@@ -142,7 +146,9 @@ public class ProductController {
             @PathVariable("id") String productId,
             @Valid @RequestBody com.ecommerce.product.dto.request.ReviewRequest request,
             @RequestHeader(value = "X-User-Id", required = false) String userId) {
-        if (userId == null || userId.isEmpty()) userId = "DEFAULT_USER_ID";
+        if (userId == null || userId.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
         productService.createReview(productId, request, userId);
         return new ResponseEntity<>("Cám ơn bạn đã nhận xét!", HttpStatus.CREATED);
     }
