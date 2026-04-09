@@ -8,10 +8,13 @@ import com.ecommerce.order_service.entity.Order;
 import com.ecommerce.order_service.entity.OrderItem;
 import com.ecommerce.order_service.entity.ShippingAddress;
 import com.ecommerce.order_service.exception.CustomException;
+import com.ecommerce.order_service.kafka.event.OrderCreatedEvent;
+import com.ecommerce.order_service.kafka.producer.OrderEventProducer;
 import com.ecommerce.order_service.repository.OrderRepository;
 import com.ecommerce.order_service.repository.OrderItemRepository;
 import com.ecommerce.order_service.service.OrderService;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,10 +23,12 @@ import java.util.List;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class OrderServiceImpl implements OrderService {
 
     private final OrderRepository repository;
     private final OrderItemRepository orderItemRepository;
+    private final OrderEventProducer orderEventProducer;
 
     @Override
     @Transactional
@@ -63,6 +68,17 @@ public class OrderServiceImpl implements OrderService {
                         .build();
                 orderItemRepository.save(item);
             });
+        }
+
+        // Publish Kafka event để notification-service gửi thông báo cho user
+        try {
+            orderEventProducer.sendOrderCreatedEvent(OrderCreatedEvent.builder()
+                    .orderId(savedOrder.getId())
+                    .userId(userId)
+                    .totalPrice(savedOrder.getTotalPrice())
+                    .build());
+        } catch (Exception e) {
+            log.error("Failed to publish order_created event for orderId: {}", savedOrder.getId(), e);
         }
 
         return mapToResponse(savedOrder);
