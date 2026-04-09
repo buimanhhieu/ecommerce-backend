@@ -33,9 +33,17 @@ public interface ProductRepository extends JpaRepository<Product, String> {
     Page<Product> findByNameContainingIgnoreCaseAndStatus(String keyword, ProductStatus status, Pageable pageable);
 
     // 6. Lọc sản phẩm theo Danh mục + Khoảng giá min/max + Trạng thái ACTIVE (Có phân trang)
-        @Query("SELECT p FROM Product p WHERE " +
+    // JOIN FETCH p.category để tránh N+1 query khi mapToProductResponse gọi product.getCategory().getName()
+    @Query(value = "SELECT p FROM Product p JOIN FETCH p.category c WHERE " +
            "(COALESCE(:keyword, '') = '' OR UPPER(p.name) LIKE UPPER(CONCAT('%', :keyword, '%'))) AND " +
-           "(COALESCE(:categoryId, '') = '' OR p.category.id = :categoryId) AND " +
+           "(COALESCE(:categoryId, '') = '' OR c.id = :categoryId) AND " +
+           "(COALESCE(:sellerId, '') = '' OR p.sellerId = :sellerId) AND " +
+           "(:minPrice IS NULL OR p.price >= :minPrice) AND " +
+           "(:maxPrice IS NULL OR p.price <= :maxPrice) AND " +
+           "p.status = :status",
+           countQuery = "SELECT COUNT(p) FROM Product p JOIN p.category c WHERE " +
+           "(COALESCE(:keyword, '') = '' OR UPPER(p.name) LIKE UPPER(CONCAT('%', :keyword, '%'))) AND " +
+           "(COALESCE(:categoryId, '') = '' OR c.id = :categoryId) AND " +
            "(COALESCE(:sellerId, '') = '' OR p.sellerId = :sellerId) AND " +
            "(:minPrice IS NULL OR p.price >= :minPrice) AND " +
            "(:maxPrice IS NULL OR p.price <= :maxPrice) AND " +
