@@ -148,26 +148,23 @@ public class AuthServiceImpl implements AuthService {
 
     @Override
     public void logout(String accessToken) {
-        try {
-            if (jwtService.validateToken(accessToken)) {
-                long expirationTime = jwtService.getAccessExpiration();
-                
-                // Add to Redis Blacklist
-                if (accessToken.startsWith("Bearer ")) {
-                    accessToken = accessToken.substring(7);
-                }
-                
-                redisTemplate.opsForValue().set(
-                        "blacklist:" + accessToken, 
-                        "true", 
-                        expirationTime, 
-                        TimeUnit.MILLISECONDS
-                );
-                log.info("Access token added to blacklist");
-            }
-        } catch (Exception e) {
-            log.error("Failed to blacklist token during logout", e);
+        if (accessToken.startsWith("Bearer ")) {
+            accessToken = accessToken.substring(7);
         }
+
+        if (!jwtService.validateToken(accessToken)) {
+            // Token đã hết hạn hoặc không hợp lệ — không cần blacklist
+            return;
+        }
+
+        long expirationTime = jwtService.getAccessExpiration();
+        redisTemplate.opsForValue().set(
+                "blacklist:" + accessToken,
+                "true",
+                expirationTime,
+                TimeUnit.MILLISECONDS
+        );
+        log.info("Access token added to blacklist");
     }
 
     @Override
