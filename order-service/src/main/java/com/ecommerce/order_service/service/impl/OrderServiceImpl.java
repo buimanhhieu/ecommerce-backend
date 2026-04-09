@@ -27,7 +27,7 @@ public class OrderServiceImpl implements OrderService {
 
     @Override
     @Transactional
-    public OrderResponse create(OrderRequest request) {
+    public OrderResponse create(OrderRequest request, String userId) {
         // Build ShippingAddress from request
         ShippingAddress shippingAddress = ShippingAddress.builder()
                 .fullName(request.getShippingAddress().getFullName())
@@ -39,9 +39,9 @@ public class OrderServiceImpl implements OrderService {
                 .postalCode(request.getShippingAddress().getPostalCode())
                 .build();
 
-        // Create Order
+        // Create Order — userId lấy từ JWT header, không phải từ request body
         Order order = Order.builder()
-                .userId(request.getUserId())
+                .userId(userId)
                 .totalPrice(request.getTotalPrice())
                 .status("PENDING")
                 .shippingAddress(shippingAddress)
@@ -71,6 +71,14 @@ public class OrderServiceImpl implements OrderService {
     @Override
     public List<OrderResponse> getAll() {
         return repository.findAll()
+                .stream()
+                .map(this::mapToResponse)
+                .toList();
+    }
+
+    @Override
+    public List<OrderResponse> getMyOrders(String userId) {
+        return repository.findByUserId(userId)
                 .stream()
                 .map(this::mapToResponse)
                 .toList();

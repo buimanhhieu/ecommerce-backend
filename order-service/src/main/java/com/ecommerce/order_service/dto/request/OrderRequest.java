@@ -15,9 +15,6 @@ import java.util.List;
 @NoArgsConstructor
 public class OrderRequest {
 
-    @NotBlank(message = "UserId không được để trống")
-    private String userId;
-
     @Positive(message = "TotalPrice phải > 0")
     private Double totalPrice;
 
