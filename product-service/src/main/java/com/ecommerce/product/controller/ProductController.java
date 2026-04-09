@@ -162,4 +162,17 @@ public class ProductController {
         return ResponseEntity.ok(productService.getReviewsByProductId(productId));
     }
 
+    /**
+     * POST /api/products/{id}/decrement-stock
+     * Internal endpoint — chỉ gọi từ order-service để trừ tồn kho khi có đơn hàng
+     */
+    @PostMapping("/{id}/decrement-stock")
+    public ResponseEntity<Void> decrementStock(
+            @PathVariable("id") String productId,
+            @RequestParam(value = "variantId", required = false) String variantId,
+            @RequestParam("quantity") int quantity) {
+        productService.decrementStock(productId, variantId, quantity);
+        return ResponseEntity.ok().build();
+    }
+
 }

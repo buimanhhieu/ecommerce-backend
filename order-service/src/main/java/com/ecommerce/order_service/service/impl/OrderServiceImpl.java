@@ -36,6 +36,9 @@ public class OrderServiceImpl implements OrderService {
     @Value("${services.cart-url}")
     private String cartServiceUrl;
 
+    @Value("${services.product-url}")
+    private String productServiceUrl;
+
     @Override
     @Transactional
     public OrderResponse create(OrderRequest request, String userId) {
@@ -85,6 +88,21 @@ public class OrderServiceImpl implements OrderService {
                     .build());
         } catch (Exception e) {
             log.error("Failed to publish order_created event for orderId: {}", savedOrder.getId(), e);
+        }
+
+        // Trừ stock cho từng item trong đơn hàng
+        if (request.getItems() != null) {
+            for (var itemRequest : request.getItems()) {
+                try {
+                    String url = productServiceUrl + "/products/" + itemRequest.getProductId()
+                            + "/decrement-stock?quantity=" + itemRequest.getQuantity()
+                            + (itemRequest.getVariantId() != null ? "&variantId=" + itemRequest.getVariantId() : "");
+                    restTemplate.postForEntity(url, null, Void.class);
+                } catch (Exception e) {
+                    log.error("Failed to decrement stock for product: {}, variant: {}",
+                            itemRequest.getProductId(), itemRequest.getVariantId(), e);
+                }
+            }
         }
 
         // Xóa giỏ hàng sau khi đặt hàng thành công

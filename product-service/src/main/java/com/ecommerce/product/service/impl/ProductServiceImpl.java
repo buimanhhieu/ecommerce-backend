@@ -264,6 +264,31 @@ public class ProductServiceImpl implements ProductService {
     }
 
     @Override
+    @Transactional
+    public void decrementStock(String productId, String variantId, int quantity) {
+        if (variantId != null && !variantId.isEmpty()) {
+            // Trừ stock của variant cụ thể (màu/size)
+            com.ecommerce.product.entity.ProductVariant variant = productVariantRepository.findById(variantId)
+                    .orElseThrow(() -> new RuntimeException("Variant không tồn tại: " + variantId));
+            if (variant.getStock() < quantity) {
+                throw new RuntimeException("Không đủ tồn kho cho variant: " + variantId);
+            }
+            variant.setStock(variant.getStock() - quantity);
+            productVariantRepository.save(variant);
+        } else {
+            // Trừ stock của sản phẩm gốc
+            Product product = productRepository.findById(productId)
+                    .orElseThrow(() -> new RuntimeException("Sản phẩm không tồn tại: " + productId));
+            if (product.getStock() < quantity) {
+                throw new RuntimeException("Không đủ tồn kho cho sản phẩm: " + productId);
+            }
+            product.setStock(product.getStock() - quantity);
+            productRepository.save(product);
+        }
+        log.info("Stock decremented: productId={}, variantId={}, qty={}", productId, variantId, quantity);
+    }
+
+    @Override
     public List<com.ecommerce.product.dto.response.ReviewResponse> getReviewsByProductId(String productId) {
         return productReviewRepository.findByProductId(productId).stream().map(review -> {
             return com.ecommerce.product.dto.response.ReviewResponse.builder()
