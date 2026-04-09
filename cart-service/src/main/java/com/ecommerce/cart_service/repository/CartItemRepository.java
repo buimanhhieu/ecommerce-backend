@@ -9,4 +9,5 @@ import java.util.Optional;
 @Repository
 public interface CartItemRepository extends JpaRepository<CartItem, String> {
     Optional<CartItem> findByCartIdAndProductIdAndVariantId(String cartId, String productId, String variantId);
+    void deleteByCartId(String cartId);
 }
