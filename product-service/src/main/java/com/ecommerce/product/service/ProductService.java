@@ -40,4 +40,7 @@ public interface ProductService {
     // Lấy danh sách Đánh giá để hiển thị lên App
     List<com.ecommerce.product.dto.response.ReviewResponse> getReviewsByProductId(String productId);
 
+    // Trừ tồn kho khi có đơn hàng — gọi từ order-service
+    void decrementStock(String productId, String variantId, int quantity);
+
 }

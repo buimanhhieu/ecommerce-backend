@@ -93,27 +93,36 @@ public class ProductServiceImpl implements ProductService {
         }
 
         List<String> uploadedUrls = new ArrayList<>();
-        boolean isFirstImage = productImageRepository.findByProductId(productId).isEmpty(); // Kiểm tra xem SP đã có ảnh nào chưa
+        boolean isFirstImage = productImageRepository.findByProductId(productId).isEmpty();
 
-        // 2. Lặp qua từng file hình ảnh nhận được
+        // 2. Upload tất cả lên S3 trước, nếu lỗi thì rollback các file đã upload
         for (MultipartFile file : files) {
             try {
                 String imageUrl = imageUploadService.uploadImage(file);
                 uploadedUrls.add(imageUrl);
-
-                ProductImage productImage = ProductImage.builder()
-                        .product(product)
-                        .imageUrl(imageUrl)
-                        .isMain(isFirstImage)
-                        .build();
-                productImageRepository.save(productImage);
-
-                isFirstImage = false;
-
             } catch (Exception e) {
                 log.error("Lỗi khi upload ảnh cho sản phẩm {}: {}", productId, e.getMessage());
-                throw new RuntimeException("Tải ảnh thất bại: " + e.getMessage());
+                // Rollback: xóa các file đã upload lên S3 trước đó
+                for (String uploadedUrl : uploadedUrls) {
+                    try {
+                        imageUploadService.deleteImage(uploadedUrl);
+                    } catch (Exception deleteEx) {
+                        log.warn("Không thể xóa ảnh rác trên S3: {}", uploadedUrl);
+                    }
+                }
+                throw new RuntimeException("Tải ảnh thất bại tại file " + file.getOriginalFilename() + ": " + e.getMessage());
             }
+        }
+
+        // 3. Chỉ lưu DB sau khi TẤT CẢ upload S3 thành công
+        for (String imageUrl : uploadedUrls) {
+            ProductImage productImage = ProductImage.builder()
+                    .product(product)
+                    .imageUrl(imageUrl)
+                    .isMain(isFirstImage)
+                    .build();
+            productImageRepository.save(productImage);
+            isFirstImage = false;
         }
         return uploadedUrls;
     }
@@ -237,7 +246,8 @@ public class ProductServiceImpl implements ProductService {
     @Override
     @Transactional
     public void createReview(String productId, com.ecommerce.product.dto.request.ReviewRequest request, String userId) {
-        Product product = productRepository.findById(productId)
+        // Dùng Pessimistic Lock để tránh race condition khi 2 review được submit cùng lúc
+        Product product = productRepository.findByIdWithLock(productId)
                 .orElseThrow(() -> new RuntimeException("Sản phẩm không tồn tại!"));
 
         // Tạo Entity Nhận xét
@@ -261,6 +271,31 @@ public class ProductServiceImpl implements ProductService {
         product.setRatingCount(newCount);
         product.setRatingAvg(newAvg);
         productRepository.save(product);
+    }
+
+    @Override
+    @Transactional
+    public void decrementStock(String productId, String variantId, int quantity) {
+        if (variantId != null && !variantId.isEmpty()) {
+            // Trừ stock của variant cụ thể (màu/size)
+            com.ecommerce.product.entity.ProductVariant variant = productVariantRepository.findById(variantId)
+                    .orElseThrow(() -> new RuntimeException("Variant không tồn tại: " + variantId));
+            if (variant.getStock() < quantity) {
+                throw new RuntimeException("Không đủ tồn kho cho variant: " + variantId);
+            }
+            variant.setStock(variant.getStock() - quantity);
+            productVariantRepository.save(variant);
+        } else {
+            // Trừ stock của sản phẩm gốc
+            Product product = productRepository.findById(productId)
+                    .orElseThrow(() -> new RuntimeException("Sản phẩm không tồn tại: " + productId));
+            if (product.getStock() < quantity) {
+                throw new RuntimeException("Không đủ tồn kho cho sản phẩm: " + productId);
+            }
+            product.setStock(product.getStock() - quantity);
+            productRepository.save(product);
+        }
+        log.info("Stock decremented: productId={}, variantId={}, qty={}", productId, variantId, quantity);
     }
 
     @Override

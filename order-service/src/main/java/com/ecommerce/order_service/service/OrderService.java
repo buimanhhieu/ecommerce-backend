@@ -7,13 +7,17 @@ import java.util.List;
 
 public interface OrderService {
 
-    OrderResponse create(OrderRequest request);
+    OrderResponse create(OrderRequest request, String userId);
 
     List<OrderResponse> getAll();
+
+    List<OrderResponse> getMyOrders(String userId);
 
     OrderResponse getById(String id);
 
     OrderResponse update(String id, OrderRequest request);
 
     void delete(String id);
+
+    OrderResponse updateStatus(String id, String status);
 }
