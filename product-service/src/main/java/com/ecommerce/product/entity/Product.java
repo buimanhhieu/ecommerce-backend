@@ -4,6 +4,7 @@ import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
+import jakarta.persistence.Index;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -16,7 +17,11 @@ import java.util.List;
 @Getter
 @Setter
 @Builder
-@Table(name = "products")
+@Table(name = "products", indexes = {
+    @Index(name = "idx_product_seller_status", columnList = "seller_id, status"),
+    @Index(name = "idx_product_category_status", columnList = "category_id, status"),
+    @Index(name = "idx_product_status_price", columnList = "status, price")
+})
 public class Product {
 
     @Id
