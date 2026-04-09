@@ -32,7 +32,13 @@ public class OrderItem {
 
     private String variantId;
 
-    public Double getSubtotal() {
-        return price * quantity;
+    @Column(name = "subtotal")
+    private Double subtotal;
+
+    @PrePersist
+    protected void calculateSubtotal() {
+        if (price != null && quantity != null) {
+            this.subtotal = price * quantity;
+        }
     }
 }
