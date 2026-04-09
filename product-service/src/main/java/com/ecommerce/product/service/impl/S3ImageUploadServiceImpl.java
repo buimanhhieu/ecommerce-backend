@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 
 import java.io.IOException;
@@ -49,5 +50,16 @@ public class S3ImageUploadServiceImpl implements ImageUploadService {
         log.info("Tải lên S3 thành công. Link public: {}", fileUrl);
 
         return fileUrl;
+    }
+
+    @Override
+    public void deleteImage(String imageUrl) {
+        // Trích key từ URL: https://{bucket}.s3.amazonaws.com/{key}
+        String key = imageUrl.substring(imageUrl.lastIndexOf('/') + 1);
+        log.info("Xóa file S3: {}", key);
+        s3Client.deleteObject(DeleteObjectRequest.builder()
+                .bucket(bucketName)
+                .key(key)
+                .build());
     }
 }

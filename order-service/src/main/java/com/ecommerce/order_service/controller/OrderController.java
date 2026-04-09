@@ -6,6 +6,7 @@ import com.ecommerce.order_service.service.OrderService;
 
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -22,13 +23,23 @@ public class OrderController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public OrderResponse create(@Valid @RequestBody OrderRequest request) {
-        return orderService.create(request);
+    public OrderResponse create(
+            @Valid @RequestBody OrderRequest request,
+            @RequestHeader(value = "X-User-Id") String userId) {
+        return orderService.create(request, userId);
     }
 
+    // Chỉ ADMIN được gọi — được bảo vệ tại RoleAuthorizationFilter
     @GetMapping
     public List<OrderResponse> getAll() {
         return orderService.getAll();
+    }
+
+    // User lấy đơn hàng của chính mình
+    @GetMapping("/my")
+    public List<OrderResponse> getMyOrders(
+            @RequestHeader(value = "X-User-Id") String userId) {
+        return orderService.getMyOrders(userId);
     }
 
     @GetMapping("/{id}")
@@ -40,6 +51,13 @@ public class OrderController {
     public OrderResponse update(@PathVariable String id,
                                 @Valid @RequestBody OrderRequest request) {
         return orderService.update(id, request);
+    }
+
+    // SELLER hoặc ADMIN cập nhật trạng thái đơn hàng — được bảo vệ tại RoleAuthorizationFilter
+    @PatchMapping("/{id}/status")
+    public OrderResponse updateStatus(@PathVariable String id,
+                                      @RequestParam String status) {
+        return orderService.updateStatus(id, status);
     }
 
     @DeleteMapping("/{id}")

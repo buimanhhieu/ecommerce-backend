@@ -91,6 +91,11 @@ public class AuthServiceImpl implements AuthService {
             throw new RuntimeException("INVALID_PASSWORD");
         }
 
+        if (!user.isEmailVerified()) {
+            log.warn("Login blocked for unverified email: {}", request.getEmail());
+            throw new RuntimeException("EMAIL_NOT_VERIFIED");
+        }
+
         String accessToken = jwtService.generateAccessToken(user);
         String refreshTokenString = jwtService.generateRefreshToken(user);
 
@@ -122,6 +127,12 @@ public class AuthServiceImpl implements AuthService {
     public AuthResponse refreshToken(RefreshTokenRequest request) {
         String requestToken = request.getRefreshToken();
 
+        // Kiểm tra refresh token có trong blacklist không (trường hợp user đã logout)
+        Boolean isBlacklisted = redisTemplate.hasKey("blacklist:" + requestToken);
+        if (Boolean.TRUE.equals(isBlacklisted)) {
+            throw new RuntimeException("TOKEN_REVOKED");
+        }
+
         RefreshToken refreshToken = refreshTokenRepository.findByToken(requestToken)
                 .orElseThrow(() -> new RuntimeException("TOKEN_EXPIRED"));
 
@@ -148,26 +159,35 @@ public class AuthServiceImpl implements AuthService {
 
     @Override
     public void logout(String accessToken) {
-        try {
-            if (jwtService.validateToken(accessToken)) {
-                long expirationTime = jwtService.getAccessExpiration();
-                
-                // Add to Redis Blacklist
-                if (accessToken.startsWith("Bearer ")) {
-                    accessToken = accessToken.substring(7);
-                }
-                
-                redisTemplate.opsForValue().set(
-                        "blacklist:" + accessToken, 
-                        "true", 
-                        expirationTime, 
-                        TimeUnit.MILLISECONDS
-                );
-                log.info("Access token added to blacklist");
-            }
-        } catch (Exception e) {
-            log.error("Failed to blacklist token during logout", e);
+        if (accessToken.startsWith("Bearer ")) {
+            accessToken = accessToken.substring(7);
         }
+
+        if (!jwtService.validateToken(accessToken)) {
+            // Token đã hết hạn hoặc không hợp lệ — không cần blacklist
+            return;
+        }
+
+        long expirationTime = jwtService.getAccessExpiration();
+        redisTemplate.opsForValue().set(
+                "blacklist:" + accessToken,
+                "true",
+                expirationTime,
+                TimeUnit.MILLISECONDS
+        );
+
+        // Xóa refresh token khỏi DB để ngăn dùng lại sau logout
+        try {
+            String userId = jwtService.extractUserId(accessToken);
+            userRepository.findById(userId).ifPresent(user -> {
+                refreshTokenRepository.deleteByUser(user);
+                log.info("Refresh tokens deleted for user: {}", userId);
+            });
+        } catch (Exception e) {
+            log.warn("Could not delete refresh tokens on logout: {}", e.getMessage());
+        }
+
+        log.info("Access token added to blacklist");
     }
 
     @Override
