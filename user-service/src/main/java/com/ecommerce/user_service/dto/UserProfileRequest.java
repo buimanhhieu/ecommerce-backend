@@ -10,6 +10,6 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 @AllArgsConstructor
 public class UserProfileRequest {
-    private String name;
+    private String fullName;
     private String phone;
 }

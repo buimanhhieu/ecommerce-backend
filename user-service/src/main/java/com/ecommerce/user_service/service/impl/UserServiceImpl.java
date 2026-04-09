@@ -41,7 +41,7 @@ public class UserServiceImpl implements UserService {
     @Transactional
     public UserResponse updateProfile(String userId, UserProfileRequest request) {
         User user = getUserOrCreate(userId);
-        user.setName(request.getName());
+        user.setName(request.getFullName());
         user.setPhone(request.getPhone());
         User updatedUser = userRepository.save(user);
         return mapToUserResponse(updatedUser);
@@ -51,9 +51,16 @@ public class UserServiceImpl implements UserService {
     @Transactional
     public String uploadAvatar(String userId, MultipartFile file) {
         User user = getUserOrCreate(userId);
+
+        // Xóa ảnh cũ trên S3 nếu có
+        if (user.getAvatarUrl() != null && !user.getAvatarUrl().isBlank()) {
+            s3Service.deleteFile(user.getAvatarUrl());
+        }
+
         String avatarUrl = s3Service.uploadFile(file);
         user.setAvatarUrl(avatarUrl);
         userRepository.save(user);
+        log.info("Avatar updated for userId: {}, url: {}", userId, avatarUrl);
         return avatarUrl;
     }
 
@@ -134,7 +141,7 @@ public class UserServiceImpl implements UserService {
     private UserResponse mapToUserResponse(User user) {
         return UserResponse.builder()
                 .id(user.getId())
-                .name(user.getName())
+                .fullName(user.getName())
                 .phone(user.getPhone())
                 .avatarUrl(user.getAvatarUrl())
                 .build();
