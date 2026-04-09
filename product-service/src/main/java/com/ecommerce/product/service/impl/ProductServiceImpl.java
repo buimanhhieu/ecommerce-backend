@@ -93,27 +93,36 @@ public class ProductServiceImpl implements ProductService {
         }
 
         List<String> uploadedUrls = new ArrayList<>();
-        boolean isFirstImage = productImageRepository.findByProductId(productId).isEmpty(); // Kiểm tra xem SP đã có ảnh nào chưa
+        boolean isFirstImage = productImageRepository.findByProductId(productId).isEmpty();
 
-        // 2. Lặp qua từng file hình ảnh nhận được
+        // 2. Upload tất cả lên S3 trước, nếu lỗi thì rollback các file đã upload
         for (MultipartFile file : files) {
             try {
                 String imageUrl = imageUploadService.uploadImage(file);
                 uploadedUrls.add(imageUrl);
-
-                ProductImage productImage = ProductImage.builder()
-                        .product(product)
-                        .imageUrl(imageUrl)
-                        .isMain(isFirstImage)
-                        .build();
-                productImageRepository.save(productImage);
-
-                isFirstImage = false;
-
             } catch (Exception e) {
                 log.error("Lỗi khi upload ảnh cho sản phẩm {}: {}", productId, e.getMessage());
-                throw new RuntimeException("Tải ảnh thất bại: " + e.getMessage());
+                // Rollback: xóa các file đã upload lên S3 trước đó
+                for (String uploadedUrl : uploadedUrls) {
+                    try {
+                        imageUploadService.deleteImage(uploadedUrl);
+                    } catch (Exception deleteEx) {
+                        log.warn("Không thể xóa ảnh rác trên S3: {}", uploadedUrl);
+                    }
+                }
+                throw new RuntimeException("Tải ảnh thất bại tại file " + file.getOriginalFilename() + ": " + e.getMessage());
             }
+        }
+
+        // 3. Chỉ lưu DB sau khi TẤT CẢ upload S3 thành công
+        for (String imageUrl : uploadedUrls) {
+            ProductImage productImage = ProductImage.builder()
+                    .product(product)
+                    .imageUrl(imageUrl)
+                    .isMain(isFirstImage)
+                    .build();
+            productImageRepository.save(productImage);
+            isFirstImage = false;
         }
         return uploadedUrls;
     }
