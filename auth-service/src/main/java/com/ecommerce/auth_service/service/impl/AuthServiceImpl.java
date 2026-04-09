@@ -91,6 +91,11 @@ public class AuthServiceImpl implements AuthService {
             throw new RuntimeException("INVALID_PASSWORD");
         }
 
+        if (!user.isEmailVerified()) {
+            log.warn("Login blocked for unverified email: {}", request.getEmail());
+            throw new RuntimeException("EMAIL_NOT_VERIFIED");
+        }
+
         String accessToken = jwtService.generateAccessToken(user);
         String refreshTokenString = jwtService.generateRefreshToken(user);
 
