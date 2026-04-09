@@ -24,16 +24,30 @@ public class RoleAuthorizationFilter implements GlobalFilter, Ordered {
         // Gateway Authentication Filter already injected the role if authenticated
         String role = request.getHeaders().getFirst("X-Role");
 
-        // Example Rule: Only SELLER and ADMIN can create products
-        if (path.startsWith("/api/products") && method.equals("POST")) {
+        // Only SELLER and ADMIN can create/update/delete products
+        if (path.startsWith("/api/products") && (method.equals("POST") || method.equals("PUT") || method.equals("DELETE"))) {
+            // GET /api/products/categories is public, but POST/PUT/DELETE require SELLER or ADMIN
             if (role == null || (!role.equals("SELLER") && !role.equals("ADMIN"))) {
-                logger.warn("User with role {} is forbidden strictly from {}", role, path);
+                logger.warn("User with role {} is forbidden from {} {}", role, method, path);
                 throw new RuntimeException("FORBIDDEN");
             }
         }
 
-        // Additional rules can be added here
-        // e.g., if (path.startsWith("/api/admin") && !"ADMIN".equals(role)) ...
+        // Only ADMIN can view all orders (statistics)
+        if (path.equals("/api/orders") && method.equals("GET")) {
+            if (!"ADMIN".equals(role)) {
+                logger.warn("User with role {} is forbidden from GET /api/orders", role);
+                throw new RuntimeException("FORBIDDEN");
+            }
+        }
+
+        // Only SELLER and ADMIN can update order status
+        if (path.matches("/api/orders/[^/]+/status") && method.equals("PATCH")) {
+            if (role == null || (!role.equals("SELLER") && !role.equals("ADMIN"))) {
+                logger.warn("User with role {} is forbidden from PATCH order status", role);
+                throw new RuntimeException("FORBIDDEN");
+            }
+        }
 
         return chain.filter(exchange);
     }
