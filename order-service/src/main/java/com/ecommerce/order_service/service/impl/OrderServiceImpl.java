@@ -143,6 +143,21 @@ public class OrderServiceImpl implements OrderService {
         repository.deleteById(id);
     }
 
+    @Override
+    @Transactional
+    public OrderResponse updateStatus(String id, String status) {
+        Order order = repository.findById(id)
+                .orElseThrow(() -> new CustomException("Order not found", HttpStatus.NOT_FOUND));
+
+        List<String> validStatuses = List.of("PENDING", "CONFIRMED", "SHIPPED", "DELIVERED", "CANCELLED");
+        if (!validStatuses.contains(status)) {
+            throw new CustomException("Invalid order status: " + status, HttpStatus.BAD_REQUEST);
+        }
+
+        order.setStatus(status);
+        return mapToResponse(repository.save(order));
+    }
+
     private OrderResponse mapToResponse(Order order) {
         List<OrderItemResponse> itemsResponse = order.getItems() != null ?
                 order.getItems().stream()
