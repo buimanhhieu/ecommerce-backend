@@ -15,9 +15,11 @@ import com.ecommerce.order_service.repository.OrderItemRepository;
 import com.ecommerce.order_service.service.OrderService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.client.RestTemplate;
 
 import java.util.List;
 
@@ -29,6 +31,10 @@ public class OrderServiceImpl implements OrderService {
     private final OrderRepository repository;
     private final OrderItemRepository orderItemRepository;
     private final OrderEventProducer orderEventProducer;
+    private final RestTemplate restTemplate;
+
+    @Value("${services.cart-url}")
+    private String cartServiceUrl;
 
     @Override
     @Transactional
@@ -79,6 +85,21 @@ public class OrderServiceImpl implements OrderService {
                     .build());
         } catch (Exception e) {
             log.error("Failed to publish order_created event for orderId: {}", savedOrder.getId(), e);
+        }
+
+        // Xóa giỏ hàng sau khi đặt hàng thành công
+        try {
+            org.springframework.http.HttpHeaders cartHeaders = new org.springframework.http.HttpHeaders();
+            cartHeaders.set("X-User-Id", userId);
+            restTemplate.exchange(
+                    cartServiceUrl + "/cart",
+                    org.springframework.http.HttpMethod.DELETE,
+                    new org.springframework.http.HttpEntity<>(null, cartHeaders),
+                    Void.class
+            );
+            log.info("Cart cleared for userId: {} after order: {}", userId, savedOrder.getId());
+        } catch (Exception e) {
+            log.warn("Could not clear cart for userId: {} after order creation: {}", userId, e.getMessage());
         }
 
         return mapToResponse(savedOrder);

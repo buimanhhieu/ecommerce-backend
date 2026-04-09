@@ -27,6 +27,10 @@ spring:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
 
+services:
+  cart-url: http://${CART_SERVICE_URL:cart-service:8084}
+  product-url: http://${PRODUCT_SERVICE_URL:product-service:8083}
+
 logging:
   level:
     org.springframework: INFO
