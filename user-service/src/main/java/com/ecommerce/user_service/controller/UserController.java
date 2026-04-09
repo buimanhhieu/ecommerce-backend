@@ -10,10 +10,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
-import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
-import org.springframework.web.multipart.MultipartHttpServletRequest;
-import com.ecommerce.user_service.service.S3Service;
 import java.security.Principal;
 import java.util.List;
 
@@ -23,7 +20,6 @@ import java.util.List;
 public class UserController {
 
     private final UserService userService;
-    private final S3Service s3Service;
 
     private String resolveUserId(Principal principal, String headerUserId) {
         if (principal != null && principal.getName() != null) {
