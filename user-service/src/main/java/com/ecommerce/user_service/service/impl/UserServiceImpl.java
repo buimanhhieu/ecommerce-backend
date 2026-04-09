@@ -20,6 +20,7 @@ import org.springframework.web.multipart.MultipartFile;
 import java.util.List;
 import java.util.stream.Collectors;
 
+
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -119,11 +120,7 @@ public class UserServiceImpl implements UserService {
     }
     
     private void unsetOtherDefaultAddresses(String userId) {
-        List<Address> defaultAddresses = addressRepository.findByUserIdAndIsDefaultTrue(userId);
-        for (Address addr : defaultAddresses) {
-            addr.setIsDefault(false);
-            addressRepository.save(addr);
-        }
+        addressRepository.unsetDefaultAddresses(userId);
     }
 
     private User getUserOrCreate(String userId) {
