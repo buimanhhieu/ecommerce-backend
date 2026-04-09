@@ -20,9 +20,9 @@ public class NotificationController {
     private final NotificationService notificationService;
 
     // Lấy danh sách thông báo của người dùng
-    // GET /notifications?userId=abc123
+    // GET /notifications (userId lấy từ X-User-Id header được inject bởi Gateway)
     @GetMapping
-    public ResponseEntity<Map<String, Object>> getMyNotifications(@RequestParam String userId) {
+    public ResponseEntity<Map<String, Object>> getMyNotifications(@RequestHeader("X-User-Id") String userId) {
         List<NotificationResponse> notifications = notificationService.getMyNotifications(userId);
         long unreadCount = notificationService.countUnread(userId);
 
