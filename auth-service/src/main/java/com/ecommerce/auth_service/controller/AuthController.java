@@ -53,6 +53,12 @@ public class AuthController {
         return ResponseEntity.ok("Email verified successfully");
     }
 
+    @PostMapping("/resend-verification")
+    public ResponseEntity<String> resendVerification(@RequestParam String email) {
+        authService.resendVerificationEmail(email);
+        return ResponseEntity.ok("Verification email resent");
+    }
+
     @PutMapping("/password")
     public ResponseEntity<String> changePassword(
             @RequestHeader(value = "Authorization") String token,

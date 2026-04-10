@@ -24,10 +24,13 @@ public class GlobalExceptionHandler {
         
         if ("USER_NOT_FOUND".equals(ex.getMessage())) {
             status = HttpStatus.NOT_FOUND;
-        } else if ("INVALID_PASSWORD".equals(ex.getMessage()) || "TOKEN_EXPIRED".equals(ex.getMessage()) || "INVALID_TOKEN".equals(ex.getMessage())) {
+        } else if ("INVALID_PASSWORD".equals(ex.getMessage()) || "TOKEN_EXPIRED".equals(ex.getMessage())
+                || "INVALID_TOKEN".equals(ex.getMessage()) || "TOKEN_REVOKED".equals(ex.getMessage())) {
             status = HttpStatus.UNAUTHORIZED;
         } else if ("EMAIL_ALREADY_EXISTS".equals(ex.getMessage())) {
             status = HttpStatus.CONFLICT;
+        } else if ("EMAIL_NOT_VERIFIED".equals(ex.getMessage())) {
+            status = HttpStatus.FORBIDDEN;
         }
         
         errorFormat.put("error", ex.getMessage());
