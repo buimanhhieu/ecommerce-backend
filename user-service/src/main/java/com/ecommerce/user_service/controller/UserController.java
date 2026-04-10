@@ -84,7 +84,7 @@ public class UserController {
     public ResponseEntity<AddressResponse> updateAddress(
             Principal principal,
             @RequestHeader(value = "X-User-Id", required = false) String headerUserId,
-            @PathVariable("id") Long addressId,
+            @PathVariable("id") String addressId,
             @RequestBody AddressRequest request) {
         String userId = resolveUserId(principal, headerUserId);
         if (userId == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
@@ -95,7 +95,7 @@ public class UserController {
     public ResponseEntity<Void> deleteAddress(
             Principal principal,
             @RequestHeader(value = "X-User-Id", required = false) String headerUserId,
-            @PathVariable("id") Long addressId) {
+            @PathVariable("id") String addressId) {
         String userId = resolveUserId(principal, headerUserId);
         if (userId == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         userService.deleteAddress(userId, addressId);

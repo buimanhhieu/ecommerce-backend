@@ -11,15 +11,13 @@ import java.util.List;
 import java.util.Optional;
 
 @Repository
-public interface AddressRepository extends JpaRepository<Address, Long> {
+public interface AddressRepository extends JpaRepository<Address, String> {
 
     List<Address> findByUserId(String userId);
 
-    Optional<Address> findByIdAndUserId(Long id, String userId);
-
-    List<Address> findByUserIdAndIsDefaultTrue(String userId);
+    Optional<Address> findByIdAndUserId(String id, String userId);
 
     @Modifying
-    @Query("UPDATE Address a SET a.isDefault = false WHERE a.user.id = :userId AND a.isDefault = true")
+    @Query("UPDATE Address a SET a.isDefault = false WHERE a.userId = :userId AND a.isDefault = true")
     void unsetDefaultAddresses(@Param("userId") String userId);
 }
