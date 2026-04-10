@@ -210,6 +210,22 @@ public class AuthServiceImpl implements AuthService {
 
     @Override
     @Transactional
+    public void resendVerificationEmail(String email) {
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new RuntimeException("USER_NOT_FOUND"));
+
+        if (user.isEmailVerified()) {
+            throw new RuntimeException("EMAIL_ALREADY_VERIFIED");
+        }
+
+        String code = String.format("%06d", new java.util.Random().nextInt(999999));
+        redisTemplate.opsForValue().set("verify-email:" + email, code, 15, TimeUnit.MINUTES);
+        emailService.sendVerificationEmail(email, code);
+        log.info("Resent verification email to {}", email);
+    }
+
+    @Override
+    @Transactional
     public void changePassword(String userId, ChangePasswordRequest request) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new RuntimeException("USER_NOT_FOUND"));
