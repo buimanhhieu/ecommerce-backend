@@ -31,6 +31,9 @@ public class GlobalExceptionHandler {
             status = HttpStatus.CONFLICT;
         } else if ("EMAIL_NOT_VERIFIED".equals(ex.getMessage())) {
             status = HttpStatus.FORBIDDEN;
+        } else if ("OTP_EXPIRED".equals(ex.getMessage()) || "INVALID_OTP".equals(ex.getMessage())
+                || "INVALID_VERIFICATION_CODE".equals(ex.getMessage())) {
+            status = HttpStatus.BAD_REQUEST;
         }
         
         errorFormat.put("error", ex.getMessage());
