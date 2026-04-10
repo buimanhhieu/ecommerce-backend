@@ -9,18 +9,18 @@ import org.springframework.web.multipart.MultipartFile;
 import java.util.List;
 
 public interface UserService {
-    
+
     UserResponse getProfile(String userId);
-    
+
     UserResponse updateProfile(String userId, UserProfileRequest request);
-    
+
     String uploadAvatar(String userId, MultipartFile file);
-    
+
     AddressResponse addAddress(String userId, AddressRequest request);
-    
+
     List<AddressResponse> getAddresses(String userId);
-    
-    AddressResponse updateAddress(String userId, Long addressId, AddressRequest request);
-    
-    void deleteAddress(String userId, Long addressId);
+
+    AddressResponse updateAddress(String userId, String addressId, AddressRequest request);
+
+    void deleteAddress(String userId, String addressId);
 }

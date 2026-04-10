@@ -1,28 +1,34 @@
 package com.ecommerce.user_service.entity;
 
-import jakarta.persistence.Entity;
-import jakarta.persistence.Id;
-import jakarta.persistence.Table;
+import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
 @Entity
-@Table(name = "profile_details")
-
+@Table(name = "user_profiles")
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
 public class User {
-    
+
     @Id
+    @GeneratedValue(strategy = GenerationType.UUID)
+    @Column(length = 36, updatable = false, nullable = false)
     private String id;
-    
+
+    // auth user ID (FK to users.id in auth-service)
+    @Column(name = "user_id", unique = true, nullable = false)
+    private String userId;
+
+    @Column(name = "full_name")
     private String name;
-    
+
+    @Column(name = "phone")
     private String phone;
-    
+
+    @Column(name = "avatar_url")
     private String avatarUrl;
 }
