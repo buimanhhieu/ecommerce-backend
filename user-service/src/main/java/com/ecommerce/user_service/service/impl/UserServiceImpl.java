@@ -38,6 +38,14 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public UserResponse getProfileById(String userId) {
+        User user = userRepository.findByUserId(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found: " + userId));
+        return mapToUserResponse(user);
+    }
+
+    @Override
     @Transactional
     public UserResponse updateProfile(String userId, UserProfileRequest request) {
         User user = getUserOrCreate(userId);
