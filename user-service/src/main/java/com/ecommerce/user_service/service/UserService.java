@@ -12,6 +12,8 @@ public interface UserService {
 
     UserResponse getProfile(String userId);
 
+    UserResponse getProfileById(String userId);
+
     UserResponse updateProfile(String userId, UserProfileRequest request);
 
     String uploadAvatar(String userId, MultipartFile file);
