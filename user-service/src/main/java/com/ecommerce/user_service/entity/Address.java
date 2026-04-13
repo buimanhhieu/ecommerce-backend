@@ -7,7 +7,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 @Entity
-@Table(name = "user_addresses")
+@Table(name = "addresses")
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
@@ -15,23 +15,32 @@ import lombok.NoArgsConstructor;
 public class Address {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
+    @GeneratedValue(strategy = GenerationType.UUID)
+    @Column(length = 36, updatable = false, nullable = false)
+    private String id;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "user_id", nullable = false)
-    private User user;
+    // auth user ID (FK to users.id in auth-service)
+    @Column(name = "user_id", nullable = false)
+    private String userId;
 
+    @Column(name = "receiver_name", nullable = false)
     private String receiverName;
 
+    @Column(nullable = false)
     private String phone;
 
+    @Column(nullable = false)
     private String province;
 
+    @Column(nullable = false)
     private String district;
 
+    @Column(nullable = false)
+    private String ward;
+
+    @Column(nullable = false)
     private String street;
 
-    @Column(name = "is_default")
-    private Boolean isDefault;
+    @Column(name = "is_default", nullable = false)
+    private Boolean isDefault = false;
 }

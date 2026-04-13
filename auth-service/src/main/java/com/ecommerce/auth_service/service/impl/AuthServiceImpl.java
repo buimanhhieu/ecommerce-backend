@@ -1,9 +1,11 @@
 package com.ecommerce.auth_service.service.impl;
 
 import com.ecommerce.auth_service.dto.request.ChangePasswordRequest;
+import com.ecommerce.auth_service.dto.request.ForgotPasswordRequest;
 import com.ecommerce.auth_service.dto.request.LoginRequest;
 import com.ecommerce.auth_service.dto.request.RefreshTokenRequest;
 import com.ecommerce.auth_service.dto.request.RegisterRequest;
+import com.ecommerce.auth_service.dto.request.ResetPasswordRequest;
 import com.ecommerce.auth_service.dto.response.AuthResponse;
 import com.ecommerce.auth_service.dto.response.UserResponse;
 import com.ecommerce.auth_service.entity.RefreshToken;
@@ -206,6 +208,56 @@ public class AuthServiceImpl implements AuthService {
         
         redisTemplate.delete("verify-email:" + email);
         log.info("Email verified successfully for user: {}", email);
+    }
+
+    @Override
+    @Transactional
+    public void resendVerificationEmail(String email) {
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new RuntimeException("USER_NOT_FOUND"));
+
+        if (user.isEmailVerified()) {
+            throw new RuntimeException("EMAIL_ALREADY_VERIFIED");
+        }
+
+        String code = String.format("%06d", new java.util.Random().nextInt(999999));
+        redisTemplate.opsForValue().set("verify-email:" + email, code, 15, TimeUnit.MINUTES);
+        emailService.sendVerificationEmail(email, code);
+        log.info("Resent verification email to {}", email);
+    }
+
+    @Override
+    public void forgotPassword(ForgotPasswordRequest request) {
+        String email = request.getEmail();
+        // Không tiết lộ user có tồn tại hay không nếu email không có trong hệ thống
+        if (!userRepository.existsByEmail(email)) {
+            return;
+        }
+
+        String otp = String.format("%06d", new java.util.Random().nextInt(999999));
+        redisTemplate.opsForValue().set("forgot-pwd:" + email, otp, 10, TimeUnit.MINUTES);
+        emailService.sendPasswordResetEmail(email, otp);
+        log.info("Password reset OTP sent to {}", email);
+    }
+
+    @Override
+    @Transactional
+    public void resetPassword(ResetPasswordRequest request) {
+        String storedOtp = redisTemplate.opsForValue().get("forgot-pwd:" + request.getEmail());
+        if (storedOtp == null) {
+            throw new RuntimeException("OTP_EXPIRED");
+        }
+        if (!storedOtp.equals(request.getOtp())) {
+            throw new RuntimeException("INVALID_OTP");
+        }
+
+        User user = userRepository.findByEmail(request.getEmail())
+                .orElseThrow(() -> new RuntimeException("USER_NOT_FOUND"));
+
+        user.setPassword(passwordEncoder.encode(request.getNewPassword()));
+        userRepository.save(user);
+        redisTemplate.delete("forgot-pwd:" + request.getEmail());
+        log.info("Password reset successfully for {}", request.getEmail());
     }
 
     @Override
