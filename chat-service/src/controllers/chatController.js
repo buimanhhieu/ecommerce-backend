@@ -127,6 +127,45 @@ const markAsRead = async (req, res) => {
   }
 };
 
+const recallMessage = async (req, res) => {
+  try {
+    const { id: conversationId, msgId } = req.params;
+    const result = await chatService.recallMessage(conversationId, msgId, req.userId);
+    if (!result) return res.status(404).json({ success: false, error: "Message not found" });
+
+    // Broadcast to conversation room
+    try {
+      const io = getIO();
+      io.to(conversationId).emit("message_recalled", { conversationId, messageId: msgId });
+    } catch (_) {}
+
+    res.json({ success: true, data: result });
+  } catch (err) {
+    res.status(err.message === "Access denied" ? 403 : 500).json({ success: false, error: err.message });
+  }
+};
+
+const addReaction = async (req, res) => {
+  try {
+    const { id: conversationId, msgId } = req.params;
+    const { emoji } = req.body;
+    if (!emoji) return res.status(400).json({ success: false, error: "emoji is required" });
+
+    const result = await chatService.addReaction(conversationId, msgId, emoji, req.userId);
+    if (!result) return res.status(404).json({ success: false, error: "Message not found" });
+
+    // Broadcast to conversation room
+    try {
+      const io = getIO();
+      io.to(conversationId).emit("reaction_updated", { conversationId, messageId: msgId, reactions: result.reactions });
+    } catch (_) {}
+
+    res.json({ success: true, data: result });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+};
+
 module.exports = {
   createConversation,
   getConversations,
@@ -134,4 +173,6 @@ module.exports = {
   getMessages,
   sendMessage,
   markAsRead,
+  recallMessage,
+  addReaction,
 };
