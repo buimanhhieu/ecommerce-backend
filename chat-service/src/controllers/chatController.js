@@ -145,6 +145,18 @@ const recallMessage = async (req, res) => {
   }
 };
 
+const deleteMessage = async (req, res) => {
+  try {
+    const { id: conversationId, msgId } = req.params;
+    const result = await chatService.deleteMessage(conversationId, msgId, req.userId);
+    if (!result) return res.status(404).json({ success: false, error: 'Message not found' });
+    res.json({ success: true, data: result });
+  } catch (err) {
+    const status = err.message === 'Access denied' ? 403 : 500;
+    res.status(status).json({ success: false, error: err.message });
+  }
+};
+
 const addReaction = async (req, res) => {
   try {
     const { id: conversationId, msgId } = req.params;
@@ -174,5 +186,6 @@ module.exports = {
   sendMessage,
   markAsRead,
   recallMessage,
+  deleteMessage,
   addReaction,
 };
