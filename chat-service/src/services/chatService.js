@@ -82,6 +82,28 @@ const getMessages = async (conversationId, userId, limit, lastKey) => {
   return messageModel.getMessages(conversationId, limit, lastKey);
 };
 
+const recallMessage = async (conversationId, messageId, userId) => {
+  const conversation = await conversationModel.getConversationById(conversationId);
+  if (!conversation) throw new Error('Conversation not found');
+  if (conversation.userId !== userId && conversation.sellerId !== userId) {
+    throw new Error('Access denied');
+  }
+  // Verify sender (only original sender can recall)
+  const msg = await messageModel.getMessageById(conversationId, messageId);
+  if (!msg) return null;
+  if (msg.senderId !== userId) throw new Error('Access denied');
+  return messageModel.recallMessage(conversationId, messageId);
+};
+
+const addReaction = async (conversationId, messageId, emoji, userId) => {
+  const conversation = await conversationModel.getConversationById(conversationId);
+  if (!conversation) throw new Error('Conversation not found');
+  if (conversation.userId !== userId && conversation.sellerId !== userId) {
+    throw new Error('Access denied');
+  }
+  return messageModel.addReaction(conversationId, messageId, emoji, userId);
+};
+
 const markAsRead = async (conversationId, userId, userRole) => {
   const conversation = await conversationModel.getConversationById(conversationId);
   if (!conversation) throw new Error('Conversation not found');
@@ -100,4 +122,6 @@ module.exports = {
   sendMessage,
   getMessages,
   markAsRead,
+  recallMessage,
+  addReaction,
 };
