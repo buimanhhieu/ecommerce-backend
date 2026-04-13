@@ -1,6 +1,7 @@
 const { PutCommand, QueryCommand, UpdateCommand } = require('@aws-sdk/lib-dynamodb');
 const { docClient } = require('../config/dynamodb');
 const { v4: uuidv4 } = require('uuid');
+const { deleteFile } = require('../services/uploadService');
 
 const TABLE = process.env.DYNAMODB_TABLE_MESSAGES || 'chat_messages';
 const TTL_DAYS = 30;
@@ -20,6 +21,7 @@ const createMessage = async ({ conversationId, senderId, senderRole, type, conte
     type: type || 'TEXT',
     content,
     recalled: false,
+    isDeleted: false,
     reactions: {},
     readBy: [senderId],
     ttl: getTTL(),
@@ -53,7 +55,9 @@ const getMessages = async (conversationId, limit = 20, lastKey = null) => {
   }
 
   return {
-    messages: (result.Items || []).reverse(),
+    messages: (result.Items || [])
+      .filter(item => !item.isDeleted)
+      .reverse(),
     nextKey,
   };
 };
@@ -79,6 +83,12 @@ const getMessageById = async (conversationId, messageId) => {
 const recallMessage = async (conversationId, messageId) => {
   const msg = await getMessageById(conversationId, messageId);
   if (!msg) return null;
+
+  // If message is IMAGE or VIDEO, delete file from S3
+  if ((msg.type === 'IMAGE' || msg.type === 'VIDEO') && msg.content) {
+    await deleteFile(msg.content);
+  }
+
   await docClient.send(
     new UpdateCommand({
       TableName: TABLE,
@@ -88,6 +98,20 @@ const recallMessage = async (conversationId, messageId) => {
     })
   );
   return { ...msg, recalled: true, content: '' };
+};
+
+const softDeleteMessage = async (conversationId, messageId, userId) => {
+  const msg = await getMessageById(conversationId, messageId);
+  if (!msg) return null;
+  if (msg.senderId !== userId) throw new Error('Access denied');
+
+  await docClient.send(new UpdateCommand({
+    TableName: TABLE,
+    Key: { PK: msg.PK, SK: msg.SK },
+    UpdateExpression: 'SET isDeleted = :t',
+    ExpressionAttributeValues: { ':t': true },
+  }));
+  return { messageId, isDeleted: true };
 };
 
 const addReaction = async (conversationId, messageId, emoji, userId) => {
@@ -123,5 +147,6 @@ module.exports = {
   getMessages,
   getMessageById,
   recallMessage,
+  softDeleteMessage,
   addReaction,
 };
