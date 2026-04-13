@@ -1,9 +1,11 @@
 package com.ecommerce.auth_service.controller;
 
 import com.ecommerce.auth_service.dto.request.ChangePasswordRequest;
+import com.ecommerce.auth_service.dto.request.ForgotPasswordRequest;
 import com.ecommerce.auth_service.dto.request.LoginRequest;
 import com.ecommerce.auth_service.dto.request.RefreshTokenRequest;
 import com.ecommerce.auth_service.dto.request.RegisterRequest;
+import com.ecommerce.auth_service.dto.request.ResetPasswordRequest;
 import com.ecommerce.auth_service.dto.response.AuthResponse;
 import com.ecommerce.auth_service.service.AuthService;
 import com.ecommerce.auth_service.service.JwtService;
@@ -51,6 +53,24 @@ public class AuthController {
     public ResponseEntity<String> verifyEmail(@RequestParam String email, @RequestParam String code) {
         authService.verifyEmail(email, code);
         return ResponseEntity.ok("Email verified successfully");
+    }
+
+    @PostMapping("/resend-verification")
+    public ResponseEntity<String> resendVerification(@RequestParam String email) {
+        authService.resendVerificationEmail(email);
+        return ResponseEntity.ok("Verification email resent");
+    }
+
+    @PostMapping("/forgot-password")
+    public ResponseEntity<String> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
+        authService.forgotPassword(request);
+        return ResponseEntity.ok("If this email exists, an OTP has been sent");
+    }
+
+    @PostMapping("/reset-password")
+    public ResponseEntity<String> resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
+        authService.resetPassword(request);
+        return ResponseEntity.ok("Password reset successfully");
     }
 
     @PutMapping("/password")
