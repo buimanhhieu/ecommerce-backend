@@ -95,6 +95,15 @@ const recallMessage = async (conversationId, messageId, userId) => {
   return messageModel.recallMessage(conversationId, messageId);
 };
 
+const deleteMessage = async (conversationId, messageId, userId) => {
+  const conversation = await conversationModel.getConversationById(conversationId);
+  if (!conversation) throw new Error('Conversation not found');
+  if (conversation.userId !== userId && conversation.sellerId !== userId) {
+    throw new Error('Access denied');
+  }
+  return messageModel.softDeleteMessage(conversationId, messageId, userId);
+};
+
 const addReaction = async (conversationId, messageId, emoji, userId) => {
   const conversation = await conversationModel.getConversationById(conversationId);
   if (!conversation) throw new Error('Conversation not found');
@@ -123,5 +132,6 @@ module.exports = {
   getMessages,
   markAsRead,
   recallMessage,
+  deleteMessage,
   addReaction,
 };
