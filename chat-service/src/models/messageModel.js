@@ -85,7 +85,9 @@ const recallMessage = async (conversationId, messageId) => {
   if (!msg) return null;
 
   // If message is IMAGE or VIDEO, delete file from S3
+  console.log('[recallMessage] msg.type:', msg.type, '| msg.content:', msg.content?.substring(0, 80));
   if ((msg.type === 'IMAGE' || msg.type === 'VIDEO') && msg.content) {
+    console.log('[recallMessage] Deleting S3 file for', msg.type, 'message...');
     await deleteFile(msg.content);
   }
 
