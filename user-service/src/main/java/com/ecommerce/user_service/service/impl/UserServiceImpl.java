@@ -38,10 +38,18 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public UserResponse getProfileById(String userId) {
+        User user = userRepository.findByUserId(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found: " + userId));
+        return mapToUserResponse(user);
+    }
+
+    @Override
     @Transactional
     public UserResponse updateProfile(String userId, UserProfileRequest request) {
         User user = getUserOrCreate(userId);
-        user.setName(request.getName());
+        user.setName(request.getFullName());
         user.setPhone(request.getPhone());
         User updatedUser = userRepository.save(user);
         return mapToUserResponse(updatedUser);
@@ -51,31 +59,36 @@ public class UserServiceImpl implements UserService {
     @Transactional
     public String uploadAvatar(String userId, MultipartFile file) {
         User user = getUserOrCreate(userId);
+
+        if (user.getAvatarUrl() != null && !user.getAvatarUrl().isBlank()) {
+            s3Service.deleteFile(user.getAvatarUrl());
+        }
+
         String avatarUrl = s3Service.uploadFile(file);
         user.setAvatarUrl(avatarUrl);
         userRepository.save(user);
+        log.info("Avatar updated for userId: {}, url: {}", userId, avatarUrl);
         return avatarUrl;
     }
 
     @Override
     @Transactional
     public AddressResponse addAddress(String userId, AddressRequest request) {
-        User user = getUserOrCreate(userId);
-        
         if (Boolean.TRUE.equals(request.getIsDefault())) {
             unsetOtherDefaultAddresses(userId);
         }
 
         Address address = Address.builder()
-                .user(user)
+                .userId(userId)
                 .receiverName(request.getReceiverName())
                 .phone(request.getPhone())
                 .province(request.getProvince())
                 .district(request.getDistrict())
+                .ward(request.getWard())
                 .street(request.getStreet())
                 .isDefault(request.getIsDefault() != null ? request.getIsDefault() : false)
                 .build();
-                
+
         Address savedAddress = addressRepository.save(address);
         return mapToAddressResponse(savedAddress);
     }
@@ -90,7 +103,7 @@ public class UserServiceImpl implements UserService {
 
     @Override
     @Transactional
-    public AddressResponse updateAddress(String userId, Long addressId, AddressRequest request) {
+    public AddressResponse updateAddress(String userId, String addressId, AddressRequest request) {
         Address address = addressRepository.findByIdAndUserId(addressId, userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Address not found or does not belong to user"));
 
@@ -102,6 +115,7 @@ public class UserServiceImpl implements UserService {
         address.setPhone(request.getPhone());
         address.setProvince(request.getProvince());
         address.setDistrict(request.getDistrict());
+        address.setWard(request.getWard());
         address.setStreet(request.getStreet());
         if (request.getIsDefault() != null) {
             address.setIsDefault(request.getIsDefault());
@@ -113,28 +127,28 @@ public class UserServiceImpl implements UserService {
 
     @Override
     @Transactional
-    public void deleteAddress(String userId, Long addressId) {
+    public void deleteAddress(String userId, String addressId) {
         Address address = addressRepository.findByIdAndUserId(addressId, userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Address not found or does not belong to user"));
         addressRepository.delete(address);
     }
-    
+
     private void unsetOtherDefaultAddresses(String userId) {
         addressRepository.unsetDefaultAddresses(userId);
     }
 
     private User getUserOrCreate(String userId) {
-        return userRepository.findById(userId)
+        return userRepository.findByUserId(userId)
                 .orElseGet(() -> {
-                    User newUser = User.builder().id(userId).build();
+                    User newUser = User.builder().userId(userId).build();
                     return userRepository.save(newUser);
                 });
     }
 
     private UserResponse mapToUserResponse(User user) {
         return UserResponse.builder()
-                .id(user.getId())
-                .name(user.getName())
+                .id(user.getUserId())
+                .fullName(user.getName())
                 .phone(user.getPhone())
                 .avatarUrl(user.getAvatarUrl())
                 .build();
@@ -147,6 +161,7 @@ public class UserServiceImpl implements UserService {
                 .phone(address.getPhone())
                 .province(address.getProvince())
                 .district(address.getDistrict())
+                .ward(address.getWard())
                 .street(address.getStreet())
                 .isDefault(address.getIsDefault())
                 .build();

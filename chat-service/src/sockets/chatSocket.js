@@ -1,4 +1,5 @@
 const chatService = require('../services/chatService');
+const messageModel = require('../models/messageModel');
 
 const registerChatHandlers = (io) => {
   io.on('connection', (socket) => {
@@ -56,6 +57,32 @@ const registerChatHandlers = (io) => {
           conversationId,
           userId: socket.userId,
         });
+      } catch (err) {
+        socket.emit('error', { message: err.message });
+      }
+    });
+
+    socket.on('recall_message', async ({ conversationId, messageId }) => {
+      try {
+        const result = await chatService.recallMessage(conversationId, messageId, socket.userId);
+        if (result) {
+          io.to(conversationId).emit('message_recalled', { conversationId, messageId });
+        }
+      } catch (err) {
+        socket.emit('error', { message: err.message });
+      }
+    });
+
+    socket.on('add_reaction', async ({ conversationId, messageId, emoji }) => {
+      try {
+        const result = await chatService.addReaction(conversationId, messageId, emoji, socket.userId);
+        if (result) {
+          io.to(conversationId).emit('reaction_updated', {
+            conversationId,
+            messageId,
+            reactions: result.reactions,
+          });
+        }
       } catch (err) {
         socket.emit('error', { message: err.message });
       }

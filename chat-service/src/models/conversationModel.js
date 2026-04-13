@@ -102,17 +102,19 @@ const getConversationById = async (conversationId) => {
 
 const scanConversationById = async (conversationId) => {
   const { ScanCommand } = require('@aws-sdk/lib-dynamodb');
-  const result = await docClient.send(
-    new ScanCommand({
+  let lastKey = undefined;
+  do {
+    const params = {
       TableName: TABLE,
       FilterExpression: 'conversationId = :convId',
-      ExpressionAttributeValues: {
-        ':convId': conversationId,
-      },
-      Limit: 1,
-    })
-  );
-  return result.Items && result.Items.length > 0 ? result.Items[0] : null;
+      ExpressionAttributeValues: { ':convId': conversationId },
+    };
+    if (lastKey) params.ExclusiveStartKey = lastKey;
+    const result = await docClient.send(new ScanCommand(params));
+    if (result.Items && result.Items.length > 0) return result.Items[0];
+    lastKey = result.LastEvaluatedKey;
+  } while (lastKey);
+  return null;
 };
 
 const updateLastMessage = async (conversation, message) => {

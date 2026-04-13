@@ -10,10 +10,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
-import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
-import org.springframework.web.multipart.MultipartHttpServletRequest;
-import com.ecommerce.user_service.service.S3Service;
 import java.security.Principal;
 import java.util.List;
 
@@ -23,7 +20,6 @@ import java.util.List;
 public class UserController {
 
     private final UserService userService;
-    private final S3Service s3Service;
 
     private String resolveUserId(Principal principal, String headerUserId) {
         if (principal != null && principal.getName() != null) {
@@ -42,6 +38,11 @@ public class UserController {
         String userId = resolveUserId(principal, headerUserId);
         if (userId == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         return ResponseEntity.ok(userService.getProfile(userId));
+    }
+
+    @GetMapping("/{id}")
+    public ResponseEntity<UserResponse> getProfileById(@PathVariable("id") String userId) {
+        return ResponseEntity.ok(userService.getProfileById(userId));
     }
 
     @PutMapping("/me")
@@ -88,7 +89,7 @@ public class UserController {
     public ResponseEntity<AddressResponse> updateAddress(
             Principal principal,
             @RequestHeader(value = "X-User-Id", required = false) String headerUserId,
-            @PathVariable("id") Long addressId,
+            @PathVariable("id") String addressId,
             @RequestBody AddressRequest request) {
         String userId = resolveUserId(principal, headerUserId);
         if (userId == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
@@ -99,7 +100,7 @@ public class UserController {
     public ResponseEntity<Void> deleteAddress(
             Principal principal,
             @RequestHeader(value = "X-User-Id", required = false) String headerUserId,
-            @PathVariable("id") Long addressId) {
+            @PathVariable("id") String addressId) {
         String userId = resolveUserId(principal, headerUserId);
         if (userId == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         userService.deleteAddress(userId, addressId);
