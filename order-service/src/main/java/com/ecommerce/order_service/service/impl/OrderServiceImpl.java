@@ -74,6 +74,7 @@ public class OrderServiceImpl implements OrderService {
                         .quantity(itemRequest.getQuantity())
                         .price(itemRequest.getPrice())
                         .variantId(itemRequest.getVariantId())
+                        .sellerId(itemRequest.getSellerId())
                         .build();
                 orderItemRepository.save(item);
             });
@@ -140,6 +141,14 @@ public class OrderServiceImpl implements OrderService {
     }
 
     @Override
+    public List<OrderResponse> getSellerOrders(String sellerId) {
+        return repository.findBySellerId(sellerId)
+                .stream()
+                .map(this::mapToResponse)
+                .toList();
+    }
+
+    @Override
     @Transactional
     public OrderResponse getById(String id) {
         Order order = repository.findById(id)
@@ -188,7 +197,7 @@ public class OrderServiceImpl implements OrderService {
         Order order = repository.findById(id)
                 .orElseThrow(() -> new CustomException("Order not found", HttpStatus.NOT_FOUND));
 
-        List<String> validStatuses = List.of("PENDING", "CONFIRMED", "SHIPPED", "DELIVERED", "CANCELLED");
+        List<String> validStatuses = List.of("PENDING", "CONFIRMED", "SHIPPING", "DELIVERED", "CANCELLED");
         if (!validStatuses.contains(status)) {
             throw new CustomException("Invalid order status: " + status, HttpStatus.BAD_REQUEST);
         }

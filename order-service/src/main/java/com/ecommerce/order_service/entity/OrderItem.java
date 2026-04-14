@@ -32,6 +32,8 @@ public class OrderItem {
 
     private String variantId;
 
+    private String sellerId;
+
     @Column(name = "subtotal")
     private Double subtotal;
 

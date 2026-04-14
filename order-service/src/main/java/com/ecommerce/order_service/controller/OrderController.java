@@ -42,6 +42,13 @@ public class OrderController {
         return orderService.getMyOrders(userId);
     }
 
+    // Seller lấy đơn hàng có chứa sản phẩm của mình — bảo vệ tại RoleAuthorizationFilter (SELLER/ADMIN)
+    @GetMapping("/seller")
+    public List<OrderResponse> getSellerOrders(
+            @RequestHeader(value = "X-User-Id") String sellerId) {
+        return orderService.getSellerOrders(sellerId);
+    }
+
     @GetMapping("/{id}")
     public OrderResponse getById(@PathVariable String id) {
         return orderService.getById(id);
