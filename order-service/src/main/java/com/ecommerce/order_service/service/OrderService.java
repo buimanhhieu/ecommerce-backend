@@ -13,6 +13,8 @@ public interface OrderService {
 
     List<OrderResponse> getMyOrders(String userId);
 
+    List<OrderResponse> getSellerOrders(String sellerId);
+
     OrderResponse getById(String id);
 
     OrderResponse update(String id, OrderRequest request);
