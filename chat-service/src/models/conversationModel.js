@@ -1,4 +1,4 @@
-const { PutCommand, QueryCommand, GetCommand, UpdateCommand, ScanCommand } = require('@aws-sdk/lib-dynamodb');
+const { PutCommand, QueryCommand, GetCommand, UpdateCommand } = require('@aws-sdk/lib-dynamodb');
 const { docClient } = require('../config/dynamodb');
 const { v4: uuidv4 } = require('uuid');
 
@@ -64,22 +64,19 @@ const getConversationsByUser = async (userId) => {
 };
 
 const getConversationsBySeller = async (sellerId) => {
-  // Dùng Scan thay GSI1 (GSI chưa được tạo trên bảng)
-  let allItems = [];
-  let lastKey = undefined;
-  do {
-    const params = {
+  const result = await docClient.send(
+    new QueryCommand({
       TableName: TABLE,
-      FilterExpression: 'sellerId = :sellerId',
-      ExpressionAttributeValues: { ':sellerId': sellerId },
-    };
-    if (lastKey) params.ExclusiveStartKey = lastKey;
-    const result = await docClient.send(new ScanCommand(params));
-    allItems = allItems.concat(result.Items || []);
-    lastKey = result.LastEvaluatedKey;
-  } while (lastKey);
-
-  return allItems.sort((a, b) => (b.lastMessageAt || 0) - (a.lastMessageAt || 0));
+      IndexName: 'GSI1',
+      KeyConditionExpression: 'GSI1PK = :pk AND begins_with(GSI1SK, :skPrefix)',
+      ExpressionAttributeValues: {
+        ':pk': `SELLER#${sellerId}`,
+        ':skPrefix': 'CONV#',
+      },
+      ScanIndexForward: false,
+    })
+  );
+  return result.Items || [];
 };
 
 const getConversationById = async (conversationId) => {
