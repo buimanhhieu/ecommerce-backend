@@ -1,7 +1,7 @@
 package com.ecommerce.order_service.controller;
 
 import com.ecommerce.order_service.dto.request.OrderRequest;
-import com.ecommerce.order_service.dto.response.OrderResponse;
+import com.ecommerce.order_service.dto.response.*;
 import com.ecommerce.order_service.service.OrderService;
 
 import jakarta.validation.Valid;
@@ -47,6 +47,26 @@ public class OrderController {
     public List<OrderResponse> getSellerOrders(
             @RequestHeader(value = "X-User-Id") String sellerId) {
         return orderService.getSellerOrders(sellerId);
+    }
+
+    @GetMapping("/seller/stats")
+    public SellerStatsResponse getSellerStats(
+            @RequestHeader(value = "X-User-Id") String sellerId) {
+        return orderService.getSellerStats(sellerId);
+    }
+
+    @GetMapping("/seller/revenue")
+    public List<RevenueDataPointResponse> getSellerRevenue(
+            @RequestHeader(value = "X-User-Id") String sellerId,
+            @RequestParam(defaultValue = "day") String range) {
+        return orderService.getSellerRevenue(sellerId, range);
+    }
+
+    @GetMapping("/seller/top-products")
+    public List<TopProductResponse> getTopProducts(
+            @RequestHeader(value = "X-User-Id") String sellerId,
+            @RequestParam(defaultValue = "5") int limit) {
+        return orderService.getTopProducts(sellerId, limit);
     }
 
     @GetMapping("/{id}")
