@@ -1,0 +1,163 @@
+const https = require('https');
+const http = require('http');
+const conversationModel = require('../models/conversationModel');
+const messageModel = require('../models/messageModel');
+const { publishNewMessage } = require('./notificationService');
+const { getIO } = require('../config/socket');
+
+const USER_SERVICE_URL = process.env.USER_SERVICE_URL || 'http://user-service:8082';
+
+/**
+ * HTTP GET helper (supports http and https).
+ */
+const httpGet = (url) =>
+  new Promise((resolve, reject) => {
+    const lib = url.startsWith('https') ? https : http;
+    lib.get(url, (res) => {
+      let data = '';
+      res.on('data', (chunk) => { data += chunk; });
+      res.on('end', () => {
+        if (res.statusCode >= 400) {
+          const err = new Error(`HTTP ${res.statusCode}`);
+          err.statusCode = res.statusCode;
+          return reject(err);
+        }
+        try { resolve(JSON.parse(data)); }
+        catch (e) { reject(e); }
+      });
+    }).on('error', reject);
+  });
+
+/**
+ * Search for a user by email via user-service.
+ */
+const searchUserByEmail = async (email) => {
+  const url = `${USER_SERVICE_URL}/users/search?email=${encodeURIComponent(email)}`;
+  return httpGet(url);
+};
+
+/**
+ * Get or create a DIRECT conversation between two users.
+ */
+const getOrCreateDirectConversation = async (user1Id, user2Id) => {
+  // Check from user1's perspective
+  let conv = await conversationModel.findExistingDirectConversation(user1Id, user2Id);
+  if (conv) return conv;
+  // Check from user2's perspective (in case user2 initiated before)
+  conv = await conversationModel.findExistingDirectConversation(user2Id, user1Id);
+  if (conv) return conv;
+  return conversationModel.createDirectConversation(user1Id, user2Id);
+};
+
+/**
+ * Send a friend request:
+ * 1. Get or create DIRECT conversation
+ * 2. Set friendshipStatus = PENDING on both records
+ * 3. Send a FRIEND_REQUEST message
+ */
+const sendFriendRequest = async (fromUserId, toUserId, senderRole) => {
+  const conversation = await getOrCreateDirectConversation(fromUserId, toUserId);
+  const conversationId = conversation.conversationId;
+
+  // Only allow sending if status is NONE
+  const fromRecord = await conversationModel.getUserConversationRecord(fromUserId, conversationId);
+  if (fromRecord && fromRecord.friendshipStatus && fromRecord.friendshipStatus !== 'NONE') {
+    return { conversation, alreadySent: true };
+  }
+
+  await conversationModel.updateFriendshipStatus(conversationId, fromUserId, toUserId, 'PENDING');
+
+  const message = await messageModel.createMessage({
+    conversationId,
+    senderId: fromUserId,
+    senderRole: senderRole || 'USER',
+    type: 'FRIEND_REQUEST',
+    content: JSON.stringify({ fromUserId, toUserId }),
+  });
+
+  await conversationModel.updateDirectLastMessage(conversationId, fromUserId, toUserId, message);
+
+  try {
+    const io = getIO();
+    io.to(conversationId).emit('new_message', { message });
+    io.to(`user:${toUserId}`).emit('new_notification', {
+      conversationId,
+      fromUserId,
+      preview: 'Đã gửi lời mời kết bạn',
+      type: 'FRIEND_REQUEST',
+      timestamp: message.SK,
+    });
+  } catch (_) {}
+
+  publishNewMessage({
+    toUserId,
+    fromUserId,
+    conversationId,
+    preview: 'Đã gửi lời mời kết bạn',
+    type: 'FRIEND_REQUEST',
+  });
+
+  return { conversation, message };
+};
+
+/**
+ * Accept a friend request:
+ * 1. Update friendshipStatus = ACCEPTED on both records
+ * 2. Send a FRIEND_ACCEPT message
+ */
+const acceptFriendRequest = async (userId, conversationId, senderRole) => {
+  const userRecord = await conversationModel.getUserConversationRecord(userId, conversationId);
+  if (!userRecord) throw new Error('Conversation not found');
+
+  const otherUserId = userRecord.sellerId; // the other participant
+
+  await conversationModel.updateFriendshipStatus(conversationId, userId, otherUserId, 'ACCEPTED');
+
+  const message = await messageModel.createMessage({
+    conversationId,
+    senderId: userId,
+    senderRole: senderRole || 'USER',
+    type: 'FRIEND_ACCEPT',
+    content: JSON.stringify({ fromUserId: otherUserId, toUserId: userId }),
+  });
+
+  await conversationModel.updateDirectLastMessage(conversationId, userId, otherUserId, message);
+
+  try {
+    const io = getIO();
+    io.to(conversationId).emit('new_message', { message });
+    io.to(`user:${otherUserId}`).emit('new_notification', {
+      conversationId,
+      fromUserId: userId,
+      preview: 'Đã chấp nhận lời mời kết bạn',
+      type: 'FRIEND_ACCEPT',
+      timestamp: message.SK,
+    });
+  } catch (_) {}
+
+  publishNewMessage({
+    toUserId: otherUserId,
+    fromUserId: userId,
+    conversationId,
+    preview: 'Đã chấp nhận lời mời kết bạn',
+    type: 'FRIEND_ACCEPT',
+  });
+
+  return { message };
+};
+
+/**
+ * Get all accepted friends (DIRECT conversations with friendshipStatus = ACCEPTED).
+ */
+const getFriends = async (userId) => {
+  const convs = await conversationModel.getConversationsByUser(userId);
+  return convs.filter((c) => c.conversationType === 'DIRECT' && c.friendshipStatus === 'ACCEPTED');
+};
+
+module.exports = {
+  searchUserByEmail,
+  getOrCreateDirectConversation,
+  sendFriendRequest,
+  acceptFriendRequest,
+  getFriends,
+};

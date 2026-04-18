@@ -274,6 +274,51 @@ public class ProductServiceImpl implements ProductService {
     }
 
     @Override
+    public com.ecommerce.product.dto.response.StockCheckResponse checkStock(
+            com.ecommerce.product.dto.request.StockCheckRequest request) {
+
+        java.util.List<com.ecommerce.product.dto.response.StockCheckResponse.OutOfStockItem> outOfStock = new java.util.ArrayList<>();
+
+        if (request.getItems() == null) {
+            return com.ecommerce.product.dto.response.StockCheckResponse.builder()
+                    .available(true).outOfStockItems(outOfStock).build();
+        }
+
+        for (com.ecommerce.product.dto.request.StockCheckRequest.StockCheckItem item : request.getItems()) {
+            if (item.getVariantId() != null && !item.getVariantId().isEmpty()) {
+                productVariantRepository.findById(item.getVariantId()).ifPresent(variant -> {
+                    if (variant.getStock() < item.getQuantity()) {
+                        outOfStock.add(com.ecommerce.product.dto.response.StockCheckResponse.OutOfStockItem.builder()
+                                .productId(item.getProductId())
+                                .variantId(item.getVariantId())
+                                .productName(variant.getProduct() != null ? variant.getProduct().getName() : item.getProductId())
+                                .requested(item.getQuantity())
+                                .available(variant.getStock())
+                                .build());
+                    }
+                });
+            } else {
+                productRepository.findById(item.getProductId()).ifPresent(product -> {
+                    if (product.getStock() < item.getQuantity()) {
+                        outOfStock.add(com.ecommerce.product.dto.response.StockCheckResponse.OutOfStockItem.builder()
+                                .productId(item.getProductId())
+                                .variantId(null)
+                                .productName(product.getName())
+                                .requested(item.getQuantity())
+                                .available(product.getStock())
+                                .build());
+                    }
+                });
+            }
+        }
+
+        return com.ecommerce.product.dto.response.StockCheckResponse.builder()
+                .available(outOfStock.isEmpty())
+                .outOfStockItems(outOfStock)
+                .build();
+    }
+
+    @Override
     @Transactional
     public void decrementStock(String productId, String variantId, int quantity) {
         if (variantId != null && !variantId.isEmpty()) {

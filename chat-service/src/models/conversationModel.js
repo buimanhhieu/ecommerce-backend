@@ -1,6 +1,7 @@
 const { PutCommand, QueryCommand, GetCommand, UpdateCommand } = require('@aws-sdk/lib-dynamodb');
 const { docClient } = require('../config/dynamodb');
 const { v4: uuidv4 } = require('uuid');
+const { ScanCommand } = require('@aws-sdk/lib-dynamodb');
 
 const TABLE = process.env.DYNAMODB_TABLE_CONVERSATIONS || 'chat_conversations';
 const TTL_DAYS = 30;
@@ -101,7 +102,6 @@ const getConversationById = async (conversationId) => {
 };
 
 const scanConversationById = async (conversationId) => {
-  const { ScanCommand } = require('@aws-sdk/lib-dynamodb');
   let lastKey = undefined;
   do {
     const params = {
@@ -152,6 +152,133 @@ const resetUnread = async (conversation, role) => {
   );
 };
 
+// ── DIRECT conversation helpers ──────────────────────────────────────────────
+
+/**
+ * Get a specific user's conversation record by userId + conversationId (GetItem — fast).
+ */
+const getUserConversationRecord = async (userId, conversationId) => {
+  const result = await docClient.send(
+    new GetCommand({
+      TableName: TABLE,
+      Key: { PK: `USER#${userId}`, SK: `CONV#${conversationId}` },
+    })
+  );
+  return result.Item || null;
+};
+
+/**
+ * Create a DIRECT (friend-to-friend) conversation.
+ * Stores TWO records so each participant can find it via getConversationsByUser.
+ */
+const createDirectConversation = async (user1Id, user2Id) => {
+  const conversationId = uuidv4();
+  const now = Date.now();
+
+  const baseItem = {
+    conversationId,
+    lastMessage: '',
+    lastMessageAt: now,
+    unreadUser: 0,
+    ttl: getTTL(),
+    conversationType: 'DIRECT',
+    friendshipStatus: 'NONE',
+  };
+
+  await Promise.all([
+    docClient.send(new PutCommand({
+      TableName: TABLE,
+      Item: { PK: `USER#${user1Id}`, SK: `CONV#${conversationId}`, ...baseItem, userId: user1Id, sellerId: user2Id },
+    })),
+    docClient.send(new PutCommand({
+      TableName: TABLE,
+      Item: { PK: `USER#${user2Id}`, SK: `CONV#${conversationId}`, ...baseItem, userId: user2Id, sellerId: user1Id },
+    })),
+  ]);
+
+  return { conversationId, ...baseItem, userId: user1Id, sellerId: user2Id };
+};
+
+/**
+ * Find an existing DIRECT conversation between two users.
+ */
+const findExistingDirectConversation = async (user1Id, user2Id) => {
+  const result = await docClient.send(
+    new QueryCommand({
+      TableName: TABLE,
+      KeyConditionExpression: 'PK = :pk AND begins_with(SK, :skPrefix)',
+      FilterExpression: 'sellerId = :sellerId AND conversationType = :type',
+      ExpressionAttributeValues: {
+        ':pk': `USER#${user1Id}`,
+        ':skPrefix': 'CONV#',
+        ':sellerId': user2Id,
+        ':type': 'DIRECT',
+      },
+    })
+  );
+  return result.Items && result.Items.length > 0 ? result.Items[0] : null;
+};
+
+/**
+ * Update last message on BOTH participant records of a DIRECT conversation.
+ * Increments unreadUser only on the recipient's record.
+ */
+const updateDirectLastMessage = async (conversationId, senderId, recipientId, message) => {
+  const now = Date.now();
+  const preview = typeof message.content === 'string' ? message.content.substring(0, 100) : '';
+
+  await Promise.all([
+    // Sender's record — update timestamp/preview only
+    docClient.send(new UpdateCommand({
+      TableName: TABLE,
+      Key: { PK: `USER#${senderId}`, SK: `CONV#${conversationId}` },
+      UpdateExpression: 'SET lastMessage = :msg, lastMessageAt = :ts, #ttl = :ttl',
+      ExpressionAttributeNames: { '#ttl': 'ttl' },
+      ExpressionAttributeValues: { ':msg': preview, ':ts': now, ':ttl': getTTL() },
+    })),
+    // Recipient's record — also increment unread
+    docClient.send(new UpdateCommand({
+      TableName: TABLE,
+      Key: { PK: `USER#${recipientId}`, SK: `CONV#${conversationId}` },
+      UpdateExpression: 'SET lastMessage = :msg, lastMessageAt = :ts, #ttl = :ttl, unreadUser = unreadUser + :one',
+      ExpressionAttributeNames: { '#ttl': 'ttl' },
+      ExpressionAttributeValues: { ':msg': preview, ':ts': now, ':ttl': getTTL(), ':one': 1 },
+    })),
+  ]);
+};
+
+/**
+ * Reset unread count for a specific user's DIRECT conversation record.
+ */
+const resetDirectUnread = async (userId, conversationId) => {
+  await docClient.send(new UpdateCommand({
+    TableName: TABLE,
+    Key: { PK: `USER#${userId}`, SK: `CONV#${conversationId}` },
+    UpdateExpression: 'SET unreadUser = :zero',
+    ExpressionAttributeValues: { ':zero': 0 },
+  }));
+};
+
+/**
+ * Update friendshipStatus on both participants' records.
+ */
+const updateFriendshipStatus = async (conversationId, userId1, userId2, status) => {
+  await Promise.all([
+    docClient.send(new UpdateCommand({
+      TableName: TABLE,
+      Key: { PK: `USER#${userId1}`, SK: `CONV#${conversationId}` },
+      UpdateExpression: 'SET friendshipStatus = :s',
+      ExpressionAttributeValues: { ':s': status },
+    })),
+    docClient.send(new UpdateCommand({
+      TableName: TABLE,
+      Key: { PK: `USER#${userId2}`, SK: `CONV#${conversationId}` },
+      UpdateExpression: 'SET friendshipStatus = :s',
+      ExpressionAttributeValues: { ':s': status },
+    })),
+  ]);
+};
+
 module.exports = {
   createConversation,
   findExistingConversation,
@@ -160,4 +287,11 @@ module.exports = {
   getConversationById: scanConversationById,
   updateLastMessage,
   resetUnread,
+  // DIRECT conversation helpers
+  getUserConversationRecord,
+  createDirectConversation,
+  findExistingDirectConversation,
+  updateDirectLastMessage,
+  resetDirectUnread,
+  updateFriendshipStatus,
 };

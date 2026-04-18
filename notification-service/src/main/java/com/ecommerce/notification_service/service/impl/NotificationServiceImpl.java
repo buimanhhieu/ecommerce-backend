@@ -60,6 +60,14 @@ public class NotificationServiceImpl implements NotificationService {
         notificationRepository.save(notification);
     }
 
+    @Override
+    public void markAllAsRead(String userId) {
+        java.util.List<Notification> unread = notificationRepository.findByUserIdAndIsReadFalse(userId);
+        unread.forEach(n -> n.setRead(true));
+        notificationRepository.saveAll(unread);
+        log.info("Marked {} notifications as read for user {}", unread.size(), userId);
+    }
+
     private NotificationResponse toResponse(Notification n) {
         return NotificationResponse.builder()
                 .id(n.getId()).userId(n.getUserId()).type(n.getType())

@@ -10,4 +10,5 @@ public interface NotificationService {
     Page<NotificationResponse> getMyNotifications(String userId, Pageable pageable);
     long countUnread(String userId);
     void markAsRead(String id);
+    void markAllAsRead(String userId);
 }

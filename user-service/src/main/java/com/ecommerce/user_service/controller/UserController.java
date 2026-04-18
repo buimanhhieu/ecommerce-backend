@@ -34,10 +34,16 @@ public class UserController {
     @GetMapping("/me")
     public ResponseEntity<UserResponse> getProfile(
             Principal principal,
-            @RequestHeader(value = "X-User-Id", required = false) String headerUserId) {
+            @RequestHeader(value = "X-User-Id", required = false) String headerUserId,
+            @RequestHeader(value = "X-User-Email", required = false) String headerEmail) {
         String userId = resolveUserId(principal, headerUserId);
         if (userId == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
-        return ResponseEntity.ok(userService.getProfile(userId));
+        return ResponseEntity.ok(userService.getProfile(userId, headerEmail));
+    }
+
+    @GetMapping("/search")
+    public ResponseEntity<UserResponse> searchByEmail(@RequestParam("email") String email) {
+        return ResponseEntity.ok(userService.searchByEmail(email));
     }
 
     @GetMapping("/{id}")
