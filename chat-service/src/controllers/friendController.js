@@ -8,8 +8,9 @@ const searchUser = async (req, res) => {
     const user = await friendService.searchUserByEmail(email);
     res.json({ success: true, data: user });
   } catch (err) {
-    if (err.response?.status === 404) {
-      return res.status(404).json({ success: false, error: 'User not found' });
+    console.error('[searchUser] error:', err.message, '| statusCode:', err.statusCode, '| code:', err.code);
+    if (err.statusCode === 404 || err.response?.status === 404) {
+      return res.status(404).json({ success: false, error: 'Không tìm thấy người dùng với email này' });
     }
     res.status(500).json({ success: false, error: err.message });
   }

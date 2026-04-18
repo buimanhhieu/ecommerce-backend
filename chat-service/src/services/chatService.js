@@ -104,22 +104,18 @@ const sendMessage = async ({ conversationId, senderId, senderRole, type, content
 };
 
 const getMessages = async (conversationId, userId, limit, lastKey) => {
-  const userRecord = await conversationModel.getUserConversationRecord(userId, conversationId);
-  if (!userRecord) {
-    const conv = await conversationModel.getConversationById(conversationId);
-    if (!conv || (conv.userId !== userId && conv.sellerId !== userId)) {
+  let record = await conversationModel.getUserConversationRecord(userId, conversationId);
+  if (!record) {
+    record = await conversationModel.getConversationById(conversationId);
+    if (!record || (record.userId !== userId && record.sellerId !== userId)) {
       throw new Error('Access denied');
     }
   }
-<<<<<<< HEAD
-  return messageModel.getMessages(conversationId, limit, lastKey);
-=======
 
   const clearedAtField = `clearedAt_${(userId || '').replace(/[^a-zA-Z0-9_]/g, '')}`;
-  const clearedAt = conversation[clearedAtField] || 0;
+  const clearedAt = (record && record[clearedAtField]) || 0;
 
   return messageModel.getMessages(conversationId, userId, limit, lastKey, clearedAt);
->>>>>>> d71085cea9da6f99280b23c936f9dfe48d270b8b
 };
 
 const recallMessage = async (conversationId, messageId, userId) => {

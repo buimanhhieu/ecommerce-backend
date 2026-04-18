@@ -5,7 +5,11 @@ const messageModel = require('../models/messageModel');
 const { publishNewMessage } = require('./notificationService');
 const { getIO } = require('../config/socket');
 
-const USER_SERVICE_URL = process.env.USER_SERVICE_URL || 'http://user-service:8082';
+const _rawUserServiceUrl = process.env.USER_SERVICE_URL || 'http://localhost:8082';
+const USER_SERVICE_URL = _rawUserServiceUrl.startsWith('http') ? _rawUserServiceUrl : `http://${_rawUserServiceUrl}`;
+
+const _rawAuthServiceUrl = process.env.AUTH_SERVICE_URL || 'http://localhost:8081';
+const AUTH_SERVICE_URL = _rawAuthServiceUrl.startsWith('http') ? _rawAuthServiceUrl : `http://${_rawAuthServiceUrl}`;
 
 /**
  * HTTP GET helper (supports http and https).
@@ -29,11 +33,25 @@ const httpGet = (url) =>
   });
 
 /**
- * Search for a user by email via user-service.
+ * Search for a user by email:
+ * 1. Auth-service (always has emails from registration) → get userId
+ * 2. User-service → get profile by userId (may not have email yet for old users)
  */
 const searchUserByEmail = async (email) => {
-  const url = `${USER_SERVICE_URL}/users/search?email=${encodeURIComponent(email)}`;
-  return httpGet(url);
+  // Step 1: resolve userId from auth-service
+  const authData = await httpGet(
+    `${AUTH_SERVICE_URL}/auth/internal/user-by-email?email=${encodeURIComponent(email)}`
+  );
+  const userId = authData.id;
+
+  // Step 2: get profile from user-service (best-effort; fall back to auth data)
+  try {
+    const profile = await httpGet(`${USER_SERVICE_URL}/users/${userId}`);
+    return { ...profile, email: profile.email || authData.email };
+  } catch (_) {
+    // Profile not created yet in user-service
+    return { id: userId, email: authData.email };
+  }
 };
 
 /**
