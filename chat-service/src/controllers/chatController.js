@@ -145,6 +145,16 @@ const recallMessage = async (req, res) => {
   }
 };
 
+const deleteConversation = async (req, res) => {
+  try {
+    const { id } = req.params;
+    await chatService.deleteConversation(id, req.userId);
+    res.json({ success: true, message: 'Deleted' });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+};
+
 const deleteMessage = async (req, res) => {
   try {
     const { id: conversationId, msgId } = req.params;
@@ -187,5 +197,6 @@ module.exports = {
   markAsRead,
   recallMessage,
   deleteMessage,
+  deleteConversation,
   addReaction,
 };

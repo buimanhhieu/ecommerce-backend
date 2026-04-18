@@ -79,7 +79,10 @@ const getMessages = async (conversationId, userId, limit, lastKey) => {
     throw new Error('Access denied');
   }
 
-  return messageModel.getMessages(conversationId, limit, lastKey);
+  const clearedAtField = `clearedAt_${(userId || '').replace(/[^a-zA-Z0-9_]/g, '')}`;
+  const clearedAt = conversation[clearedAtField] || 0;
+
+  return messageModel.getMessages(conversationId, userId, limit, lastKey, clearedAt);
 };
 
 const recallMessage = async (conversationId, messageId, userId) => {
@@ -124,6 +127,10 @@ const markAsRead = async (conversationId, userId, userRole) => {
   return { success: true };
 };
 
+const deleteConversation = async (conversationId, userId) => {
+  return conversationModel.deleteConversation(conversationId, userId);
+};
+
 module.exports = {
   getOrCreateConversation,
   getConversations,
@@ -133,5 +140,6 @@ module.exports = {
   markAsRead,
   recallMessage,
   deleteMessage,
+  deleteConversation,
   addReaction,
 };

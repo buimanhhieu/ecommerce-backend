@@ -60,7 +60,7 @@ const getConversationsByUser = async (userId) => {
       ScanIndexForward: false,
     })
   );
-  return result.Items || [];
+  return (result.Items || []).filter(c => !(c.deletedBy || []).includes(userId));
 };
 
 const getConversationsBySeller = async (sellerId) => {
@@ -76,7 +76,7 @@ const getConversationsBySeller = async (sellerId) => {
       ScanIndexForward: false,
     })
   );
-  return result.Items || [];
+  return (result.Items || []).filter(c => !(c.deletedBy || []).includes(sellerId));
 };
 
 const getConversationById = async (conversationId) => {
@@ -125,16 +125,17 @@ const updateLastMessage = async (conversation, message) => {
       TableName: TABLE,
       Key: { PK: conversation.PK, SK: conversation.SK },
       UpdateExpression:
-        'SET lastMessage = :msg, lastMessageAt = :ts, #ttl = :ttl' +
+        'SET lastMessage = :msg, lastMessageAt = :ts, #ttl = :ttl, deletedBy = :emptyList' +
         (isFromUser ? ', unreadSeller = unreadSeller + :one' : ', unreadUser = unreadUser + :one'),
       ExpressionAttributeNames: {
         '#ttl': 'ttl',
       },
       ExpressionAttributeValues: {
-        ':msg': message.content.substring(0, 100),
+        ':msg': (message.content || '').substring(0, 100),
         ':ts': Date.now(),
         ':ttl': getTTL(),
         ':one': 1,
+        ':emptyList': [],
       },
     })
   );
@@ -152,6 +153,27 @@ const resetUnread = async (conversation, role) => {
   );
 };
 
+const deleteConversation = async (conversationId, userId) => {
+  const conv = await scanConversationById(conversationId);
+  if (!conv) return;
+  const { UpdateCommand } = require('@aws-sdk/lib-dynamodb');
+  
+  const currentDeletedBy = conv.deletedBy || [];
+  if (!currentDeletedBy.includes(userId)) {
+    currentDeletedBy.push(userId);
+  }
+
+  const clearedAtField = `clearedAt_${userId.replace(/[^a-zA-Z0-9_]/g, '')}`;
+
+  await docClient.send(new UpdateCommand({
+    TableName: TABLE,
+    Key: { PK: conv.PK, SK: conv.SK },
+    UpdateExpression: 'SET deletedBy = :db, #clearedAt = :ts',
+    ExpressionAttributeNames: { '#clearedAt': clearedAtField },
+    ExpressionAttributeValues: { ':db': currentDeletedBy, ':ts': Date.now() }
+  }));
+};
+
 module.exports = {
   createConversation,
   findExistingConversation,
@@ -160,4 +182,5 @@ module.exports = {
   getConversationById: scanConversationById,
   updateLastMessage,
   resetUnread,
+  deleteConversation,
 };
