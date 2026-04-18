@@ -5,6 +5,7 @@ const ALLOWED_TYPES = [
   'image/jpeg', 'image/png', 'image/gif', 'image/webp',
   'application/pdf',
   'video/mp4', 'video/webm', 'video/quicktime', 'video/x-msvideo',
+  'audio/m4a', 'audio/mpeg', 'audio/wav', 'audio/webm',
 ];
 
 const storage = multer.memoryStorage();
