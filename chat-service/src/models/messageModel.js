@@ -15,6 +15,7 @@ const createMessage = async ({ conversationId, senderId, senderRole, type, conte
   const item = {
     PK: `CONV#${conversationId}`,
     SK: `MSG#${timestamp}#${messageId}`,
+    conversationId,
     messageId,
     conversationId,
     senderId,
@@ -25,6 +26,7 @@ const createMessage = async ({ conversationId, senderId, senderRole, type, conte
     isDeleted: false,
     reactions: {},
     readBy: [senderId],
+    createdAt: timestamp,
     ttl: getTTL(),
   };
 
@@ -32,7 +34,7 @@ const createMessage = async ({ conversationId, senderId, senderRole, type, conte
   return item;
 };
 
-const getMessages = async (conversationId, limit = 20, lastKey = null) => {
+const getMessages = async (conversationId, userId, limit = 20, lastKey = null, clearedAt = 0) => {
   const params = {
     TableName: TABLE,
     KeyConditionExpression: 'PK = :pk AND begins_with(SK, :skPrefix)',
@@ -55,9 +57,26 @@ const getMessages = async (conversationId, limit = 20, lastKey = null) => {
     nextKey = Buffer.from(JSON.stringify(result.LastEvaluatedKey)).toString('base64');
   }
 
+  console.log('GET MESSAGES result.Items length:', result.Items ? result.Items.length : 0);
+  console.log('Parameters:', { conversationId, userId, limit, lastKey, clearedAt });
   return {
     messages: (result.Items || [])
-      .filter(item => !item.isDeleted)
+      .map(item => {
+        if (!item.createdAt && item.SK) {
+          const parts = item.SK.split('#');
+          if (parts.length >= 2) item.createdAt = parts[1];
+        }
+        return item;
+      })
+      .filter(item => {
+        if (item.isDeleted) return false;
+        if (item.deletedBy && item.deletedBy.includes(userId)) return false;
+        if (clearedAt > 0 && item.createdAt) {
+          const time = new Date(item.createdAt).getTime();
+          if (!isNaN(time) && time < clearedAt) return false;
+        }
+        return true;
+      })
       .reverse(),
     nextKey,
   };
@@ -106,13 +125,17 @@ const recallMessage = async (conversationId, messageId) => {
 const softDeleteMessage = async (conversationId, messageId, userId) => {
   const msg = await getMessageById(conversationId, messageId);
   if (!msg) return null;
-  if (msg.senderId !== userId) throw new Error('Access denied');
+
+  const currentDeletedBy = msg.deletedBy || [];
+  if (!currentDeletedBy.includes(userId)) {
+    currentDeletedBy.push(userId);
+  }
 
   await docClient.send(new UpdateCommand({
     TableName: TABLE,
     Key: { PK: msg.PK, SK: msg.SK },
-    UpdateExpression: 'SET isDeleted = :t',
-    ExpressionAttributeValues: { ':t': true },
+    UpdateExpression: 'SET deletedBy = :db',
+    ExpressionAttributeValues: { ':db': currentDeletedBy },
   }));
   return { messageId, isDeleted: true };
 };
