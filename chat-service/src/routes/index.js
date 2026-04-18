@@ -14,6 +14,7 @@ router.get('/conversations/:id/messages', chatController.getMessages);
 router.post('/conversations/:id/messages', chatController.sendMessage);
 router.put('/conversations/:id/read', chatController.markAsRead);
 router.put('/conversations/:id/messages/:msgId/recall', chatController.recallMessage);
+router.delete('/conversations/:id', chatController.deleteConversation);
 router.delete('/conversations/:id/messages/:msgId', chatController.deleteMessage);
 router.post('/conversations/:id/messages/:msgId/reactions', chatController.addReaction);
 router.post('/upload', uploadController.upload.single('file'), uploadController.uploadFile);

@@ -1,9 +1,14 @@
-const { PutCommand, QueryCommand, GetCommand, UpdateCommand } = require('@aws-sdk/lib-dynamodb');
-const { docClient } = require('../config/dynamodb');
-const { v4: uuidv4 } = require('uuid');
-const { ScanCommand } = require('@aws-sdk/lib-dynamodb');
+const {
+  PutCommand,
+  QueryCommand,
+  GetCommand,
+  UpdateCommand,
+} = require("@aws-sdk/lib-dynamodb");
+const { docClient } = require("../config/dynamodb");
+const { v4: uuidv4 } = require("uuid");
+const { ScanCommand } = require("@aws-sdk/lib-dynamodb");
 
-const TABLE = process.env.DYNAMODB_TABLE_CONVERSATIONS || 'chat_conversations';
+const TABLE = process.env.DYNAMODB_TABLE_CONVERSATIONS || "chat_conversations";
 const TTL_DAYS = 30;
 
 const getTTL = () => Math.floor(Date.now() / 1000) + TTL_DAYS * 24 * 60 * 60;
@@ -19,7 +24,7 @@ const createConversation = async ({ userId, sellerId, productId }) => {
     sellerId,
     userId,
     productId: productId || null,
-    lastMessage: '',
+    lastMessage: "",
     lastMessageAt: now,
     unreadUser: 0,
     unreadSeller: 0,
@@ -36,15 +41,17 @@ const findExistingConversation = async ({ userId, sellerId, productId }) => {
   const result = await docClient.send(
     new QueryCommand({
       TableName: TABLE,
-      KeyConditionExpression: 'PK = :pk AND begins_with(SK, :skPrefix)',
-      FilterExpression: 'sellerId = :sellerId' + (productId ? ' AND productId = :productId' : ''),
+      KeyConditionExpression: "PK = :pk AND begins_with(SK, :skPrefix)",
+      FilterExpression:
+        "sellerId = :sellerId" +
+        (productId ? " AND productId = :productId" : ""),
       ExpressionAttributeValues: {
-        ':pk': `USER#${userId}`,
-        ':skPrefix': 'CONV#',
-        ':sellerId': sellerId,
-        ...(productId ? { ':productId': productId } : {}),
+        ":pk": `USER#${userId}`,
+        ":skPrefix": "CONV#",
+        ":sellerId": sellerId,
+        ...(productId ? { ":productId": productId } : {}),
       },
-    })
+    }),
   );
   return result.Items && result.Items.length > 0 ? result.Items[0] : null;
 };
@@ -53,46 +60,50 @@ const getConversationsByUser = async (userId) => {
   const result = await docClient.send(
     new QueryCommand({
       TableName: TABLE,
-      KeyConditionExpression: 'PK = :pk AND begins_with(SK, :skPrefix)',
+      KeyConditionExpression: "PK = :pk AND begins_with(SK, :skPrefix)",
       ExpressionAttributeValues: {
-        ':pk': `USER#${userId}`,
-        ':skPrefix': 'CONV#',
+        ":pk": `USER#${userId}`,
+        ":skPrefix": "CONV#",
       },
       ScanIndexForward: false,
-    })
+    }),
   );
-  return result.Items || [];
+  return (result.Items || []).filter(
+    (c) => !(c.deletedBy || []).includes(userId),
+  );
 };
 
 const getConversationsBySeller = async (sellerId) => {
   const result = await docClient.send(
     new QueryCommand({
       TableName: TABLE,
-      IndexName: 'GSI1',
-      KeyConditionExpression: 'GSI1PK = :pk AND begins_with(GSI1SK, :skPrefix)',
+      IndexName: "GSI1",
+      KeyConditionExpression: "GSI1PK = :pk AND begins_with(GSI1SK, :skPrefix)",
       ExpressionAttributeValues: {
-        ':pk': `SELLER#${sellerId}`,
-        ':skPrefix': 'CONV#',
+        ":pk": `SELLER#${sellerId}`,
+        ":skPrefix": "CONV#",
       },
       ScanIndexForward: false,
-    })
+    }),
   );
-  return result.Items || [];
+  return (result.Items || []).filter(
+    (c) => !(c.deletedBy || []).includes(sellerId),
+  );
 };
 
 const getConversationById = async (conversationId) => {
   const result = await docClient.send(
     new QueryCommand({
       TableName: TABLE,
-      IndexName: 'GSI1',
-      KeyConditionExpression: 'GSI1PK = begins_with(GSI1PK, :prefix)',
-      FilterExpression: 'conversationId = :convId',
+      IndexName: "GSI1",
+      KeyConditionExpression: "GSI1PK = begins_with(GSI1PK, :prefix)",
+      FilterExpression: "conversationId = :convId",
       ExpressionAttributeValues: {
-        ':prefix': 'SELLER#',
-        ':convId': conversationId,
+        ":prefix": "SELLER#",
+        ":convId": conversationId,
       },
       Limit: 1,
-    })
+    }),
   );
 
   if (result.Items && result.Items.length > 0) {
@@ -106,8 +117,8 @@ const scanConversationById = async (conversationId) => {
   do {
     const params = {
       TableName: TABLE,
-      FilterExpression: 'conversationId = :convId',
-      ExpressionAttributeValues: { ':convId': conversationId },
+      FilterExpression: "conversationId = :convId",
+      ExpressionAttributeValues: { ":convId": conversationId },
     };
     if (lastKey) params.ExclusiveStartKey = lastKey;
     const result = await docClient.send(new ScanCommand(params));
@@ -118,165 +129,64 @@ const scanConversationById = async (conversationId) => {
 };
 
 const updateLastMessage = async (conversation, message) => {
-  const isFromUser = message.senderRole === 'USER';
+  const isFromUser = message.senderRole === "USER";
 
   await docClient.send(
     new UpdateCommand({
       TableName: TABLE,
       Key: { PK: conversation.PK, SK: conversation.SK },
       UpdateExpression:
-        'SET lastMessage = :msg, lastMessageAt = :ts, #ttl = :ttl' +
-        (isFromUser ? ', unreadSeller = unreadSeller + :one' : ', unreadUser = unreadUser + :one'),
+        "SET lastMessage = :msg, lastMessageAt = :ts, #ttl = :ttl, deletedBy = :emptyList" +
+        (isFromUser
+          ? ", unreadSeller = unreadSeller + :one"
+          : ", unreadUser = unreadUser + :one"),
       ExpressionAttributeNames: {
-        '#ttl': 'ttl',
+        "#ttl": "ttl",
       },
       ExpressionAttributeValues: {
-        ':msg': message.content.substring(0, 100),
-        ':ts': Date.now(),
-        ':ttl': getTTL(),
-        ':one': 1,
+        ":msg": (message.content || "").substring(0, 100),
+        ":ts": Date.now(),
+        ":ttl": getTTL(),
+        ":one": 1,
+        ":emptyList": [],
       },
-    })
+    }),
   );
 };
 
 const resetUnread = async (conversation, role) => {
-  const field = role === 'USER' ? 'unreadUser' : 'unreadSeller';
+  const field = role === "USER" ? "unreadUser" : "unreadSeller";
   await docClient.send(
     new UpdateCommand({
       TableName: TABLE,
       Key: { PK: conversation.PK, SK: conversation.SK },
       UpdateExpression: `SET ${field} = :zero`,
-      ExpressionAttributeValues: { ':zero': 0 },
-    })
+      ExpressionAttributeValues: { ":zero": 0 },
+    }),
   );
 };
 
-// ── DIRECT conversation helpers ──────────────────────────────────────────────
+const deleteConversation = async (conversationId, userId) => {
+  const conv = await scanConversationById(conversationId);
+  if (!conv) return;
+  const { UpdateCommand } = require("@aws-sdk/lib-dynamodb");
 
-/**
- * Get a specific user's conversation record by userId + conversationId (GetItem — fast).
- */
-const getUserConversationRecord = async (userId, conversationId) => {
-  const result = await docClient.send(
-    new GetCommand({
+  const currentDeletedBy = conv.deletedBy || [];
+  if (!currentDeletedBy.includes(userId)) {
+    currentDeletedBy.push(userId);
+  }
+
+  const clearedAtField = `clearedAt_${userId.replace(/[^a-zA-Z0-9_]/g, "")}`;
+
+  await docClient.send(
+    new UpdateCommand({
       TableName: TABLE,
-      Key: { PK: `USER#${userId}`, SK: `CONV#${conversationId}` },
-    })
+      Key: { PK: conv.PK, SK: conv.SK },
+      UpdateExpression: "SET deletedBy = :db, #clearedAt = :ts",
+      ExpressionAttributeNames: { "#clearedAt": clearedAtField },
+      ExpressionAttributeValues: { ":db": currentDeletedBy, ":ts": Date.now() },
+    }),
   );
-  return result.Item || null;
-};
-
-/**
- * Create a DIRECT (friend-to-friend) conversation.
- * Stores TWO records so each participant can find it via getConversationsByUser.
- */
-const createDirectConversation = async (user1Id, user2Id) => {
-  const conversationId = uuidv4();
-  const now = Date.now();
-
-  const baseItem = {
-    conversationId,
-    lastMessage: '',
-    lastMessageAt: now,
-    unreadUser: 0,
-    ttl: getTTL(),
-    conversationType: 'DIRECT',
-    friendshipStatus: 'NONE',
-  };
-
-  await Promise.all([
-    docClient.send(new PutCommand({
-      TableName: TABLE,
-      Item: { PK: `USER#${user1Id}`, SK: `CONV#${conversationId}`, ...baseItem, userId: user1Id, sellerId: user2Id },
-    })),
-    docClient.send(new PutCommand({
-      TableName: TABLE,
-      Item: { PK: `USER#${user2Id}`, SK: `CONV#${conversationId}`, ...baseItem, userId: user2Id, sellerId: user1Id },
-    })),
-  ]);
-
-  return { conversationId, ...baseItem, userId: user1Id, sellerId: user2Id };
-};
-
-/**
- * Find an existing DIRECT conversation between two users.
- */
-const findExistingDirectConversation = async (user1Id, user2Id) => {
-  const result = await docClient.send(
-    new QueryCommand({
-      TableName: TABLE,
-      KeyConditionExpression: 'PK = :pk AND begins_with(SK, :skPrefix)',
-      FilterExpression: 'sellerId = :sellerId AND conversationType = :type',
-      ExpressionAttributeValues: {
-        ':pk': `USER#${user1Id}`,
-        ':skPrefix': 'CONV#',
-        ':sellerId': user2Id,
-        ':type': 'DIRECT',
-      },
-    })
-  );
-  return result.Items && result.Items.length > 0 ? result.Items[0] : null;
-};
-
-/**
- * Update last message on BOTH participant records of a DIRECT conversation.
- * Increments unreadUser only on the recipient's record.
- */
-const updateDirectLastMessage = async (conversationId, senderId, recipientId, message) => {
-  const now = Date.now();
-  const preview = typeof message.content === 'string' ? message.content.substring(0, 100) : '';
-
-  await Promise.all([
-    // Sender's record — update timestamp/preview only
-    docClient.send(new UpdateCommand({
-      TableName: TABLE,
-      Key: { PK: `USER#${senderId}`, SK: `CONV#${conversationId}` },
-      UpdateExpression: 'SET lastMessage = :msg, lastMessageAt = :ts, #ttl = :ttl',
-      ExpressionAttributeNames: { '#ttl': 'ttl' },
-      ExpressionAttributeValues: { ':msg': preview, ':ts': now, ':ttl': getTTL() },
-    })),
-    // Recipient's record — also increment unread
-    docClient.send(new UpdateCommand({
-      TableName: TABLE,
-      Key: { PK: `USER#${recipientId}`, SK: `CONV#${conversationId}` },
-      UpdateExpression: 'SET lastMessage = :msg, lastMessageAt = :ts, #ttl = :ttl, unreadUser = unreadUser + :one',
-      ExpressionAttributeNames: { '#ttl': 'ttl' },
-      ExpressionAttributeValues: { ':msg': preview, ':ts': now, ':ttl': getTTL(), ':one': 1 },
-    })),
-  ]);
-};
-
-/**
- * Reset unread count for a specific user's DIRECT conversation record.
- */
-const resetDirectUnread = async (userId, conversationId) => {
-  await docClient.send(new UpdateCommand({
-    TableName: TABLE,
-    Key: { PK: `USER#${userId}`, SK: `CONV#${conversationId}` },
-    UpdateExpression: 'SET unreadUser = :zero',
-    ExpressionAttributeValues: { ':zero': 0 },
-  }));
-};
-
-/**
- * Update friendshipStatus on both participants' records.
- */
-const updateFriendshipStatus = async (conversationId, userId1, userId2, status) => {
-  await Promise.all([
-    docClient.send(new UpdateCommand({
-      TableName: TABLE,
-      Key: { PK: `USER#${userId1}`, SK: `CONV#${conversationId}` },
-      UpdateExpression: 'SET friendshipStatus = :s',
-      ExpressionAttributeValues: { ':s': status },
-    })),
-    docClient.send(new UpdateCommand({
-      TableName: TABLE,
-      Key: { PK: `USER#${userId2}`, SK: `CONV#${conversationId}` },
-      UpdateExpression: 'SET friendshipStatus = :s',
-      ExpressionAttributeValues: { ':s': status },
-    })),
-  ]);
 };
 
 module.exports = {
@@ -287,11 +197,5 @@ module.exports = {
   getConversationById: scanConversationById,
   updateLastMessage,
   resetUnread,
-  // DIRECT conversation helpers
-  getUserConversationRecord,
-  createDirectConversation,
-  findExistingDirectConversation,
-  updateDirectLastMessage,
-  resetDirectUnread,
-  updateFriendshipStatus,
+  deleteConversation,
 };
