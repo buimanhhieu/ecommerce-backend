@@ -175,4 +175,14 @@ public class ProductController {
         return ResponseEntity.ok().build();
     }
 
+    /**
+     * POST /api/products/check-stock
+     * Internal endpoint — kiểm tra tồn kho cho danh sách sản phẩm trước khi tạo đơn
+     */
+    @PostMapping("/check-stock")
+    public ResponseEntity<com.ecommerce.product.dto.response.StockCheckResponse> checkStock(
+            @RequestBody com.ecommerce.product.dto.request.StockCheckRequest request) {
+        return ResponseEntity.ok(productService.checkStock(request));
+    }
+
 }

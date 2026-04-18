@@ -16,6 +16,7 @@ const createMessage = async ({ conversationId, senderId, senderRole, type, conte
     PK: `CONV#${conversationId}`,
     SK: `MSG#${timestamp}#${messageId}`,
     messageId,
+    conversationId,
     senderId,
     senderRole,
     type: type || 'TEXT',

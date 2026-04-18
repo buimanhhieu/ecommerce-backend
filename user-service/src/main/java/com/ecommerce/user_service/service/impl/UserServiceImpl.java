@@ -31,9 +31,13 @@ public class UserServiceImpl implements UserService {
     private final S3Service s3Service;
 
     @Override
-    @Transactional(readOnly = true)
-    public UserResponse getProfile(String userId) {
+    @Transactional
+    public UserResponse getProfile(String userId, String email) {
         User user = getUserOrCreate(userId);
+        if (email != null && !email.isBlank() && (user.getEmail() == null || user.getEmail().isBlank())) {
+            user.setEmail(email);
+            user = userRepository.save(user);
+        }
         return mapToUserResponse(user);
     }
 
@@ -42,6 +46,14 @@ public class UserServiceImpl implements UserService {
     public UserResponse getProfileById(String userId) {
         User user = userRepository.findByUserId(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found: " + userId));
+        return mapToUserResponse(user);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public UserResponse searchByEmail(String email) {
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found with email: " + email));
         return mapToUserResponse(user);
     }
 
@@ -151,6 +163,7 @@ public class UserServiceImpl implements UserService {
                 .fullName(user.getName())
                 .phone(user.getPhone())
                 .avatarUrl(user.getAvatarUrl())
+                .email(user.getEmail())
                 .build();
     }
 

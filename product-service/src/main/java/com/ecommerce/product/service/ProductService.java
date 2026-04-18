@@ -43,4 +43,7 @@ public interface ProductService {
     // Trừ tồn kho khi có đơn hàng — gọi từ order-service
     void decrementStock(String productId, String variantId, int quantity);
 
+    // Kiểm tra tồn kho cho danh sách sản phẩm trước khi tạo đơn
+    com.ecommerce.product.dto.response.StockCheckResponse checkStock(com.ecommerce.product.dto.request.StockCheckRequest request);
+
 }

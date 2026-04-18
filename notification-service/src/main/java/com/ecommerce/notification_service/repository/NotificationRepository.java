@@ -6,6 +6,8 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
+import java.util.List;
+
 @Repository
 public interface NotificationRepository extends JpaRepository<Notification, String> {
 
@@ -14,4 +16,7 @@ public interface NotificationRepository extends JpaRepository<Notification, Stri
 
     // Đếm số lượng thông báo chưa đọc
     long countByUserIdAndIsReadFalse(String userId);
+
+    // Lấy tất cả thông báo chưa đọc của user (để mark all read)
+    List<Notification> findByUserIdAndIsReadFalse(String userId);
 }

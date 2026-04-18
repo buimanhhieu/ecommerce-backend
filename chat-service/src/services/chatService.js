@@ -29,13 +29,34 @@ const getOrCreateConversation = async ({ userId, userRole, sellerId, productId }
 };
 
 const getConversations = async (userId, role) => {
+  // Always fetch conversations where user is the "userId" owner (includes DIRECT convs)
+  const userConvs = await conversationModel.getConversationsByUser(userId);
+
   if (role === 'SELLER') {
-    return conversationModel.getConversationsBySeller(userId);
+    // Also fetch PRODUCT conversations where user is the seller (via GSI1)
+    const sellerConvs = await conversationModel.getConversationsBySeller(userId);
+    const productSellerConvs = sellerConvs.filter((c) => c.conversationType !== 'DIRECT');
+
+    // Merge, deduplicate by conversationId
+    const seen = new Set();
+    const merged = [...productSellerConvs, ...userConvs];
+    return merged.filter((c) => {
+      const id = c.conversationId;
+      if (seen.has(id)) return false;
+      seen.add(id);
+      return true;
+    });
   }
-  return conversationModel.getConversationsByUser(userId);
+
+  return userConvs;
 };
 
 const getConversationDetail = async (conversationId, userId) => {
+  // Try fast GetItem from user's perspective first
+  const userRecord = await conversationModel.getUserConversationRecord(userId, conversationId);
+  if (userRecord) return userRecord;
+
+  // Fallback: scan (for PRODUCT conversations where userId might be sellerId in the record)
   const conv = await conversationModel.getConversationById(conversationId);
   if (!conv) return null;
   if (conv.userId !== userId && conv.sellerId !== userId) return null;
@@ -43,11 +64,16 @@ const getConversationDetail = async (conversationId, userId) => {
 };
 
 const sendMessage = async ({ conversationId, senderId, senderRole, type, content }) => {
-  const conversation = await conversationModel.getConversationById(conversationId);
-  if (!conversation) throw new Error('Conversation not found');
+  // Try to get conversation from sender's own record first
+  let conversation = await conversationModel.getUserConversationRecord(senderId, conversationId);
 
-  if (conversation.userId !== senderId && conversation.sellerId !== senderId) {
-    throw new Error('Access denied');
+  if (!conversation) {
+    // Fallback scan (for PRODUCT convs where sender is a seller with no PK record)
+    conversation = await conversationModel.getConversationById(conversationId);
+    if (!conversation) throw new Error('Conversation not found');
+    if (conversation.userId !== senderId && conversation.sellerId !== senderId) {
+      throw new Error('Access denied');
+    }
   }
 
   const message = await messageModel.createMessage({
@@ -58,14 +84,19 @@ const sendMessage = async ({ conversationId, senderId, senderRole, type, content
     content,
   });
 
-  await conversationModel.updateLastMessage(conversation, message);
-
   const recipientId = senderId === conversation.userId ? conversation.sellerId : conversation.userId;
+
+  if (conversation.conversationType === 'DIRECT') {
+    await conversationModel.updateDirectLastMessage(conversationId, senderId, recipientId, message);
+  } else {
+    await conversationModel.updateLastMessage(conversation, message);
+  }
+
   publishNewMessage({
     toUserId: recipientId,
     fromUserId: senderId,
     conversationId,
-    preview: content,
+    preview: typeof content === 'string' ? content : '',
     type,
   });
 
@@ -73,22 +104,24 @@ const sendMessage = async ({ conversationId, senderId, senderRole, type, content
 };
 
 const getMessages = async (conversationId, userId, limit, lastKey) => {
-  const conversation = await conversationModel.getConversationById(conversationId);
-  if (!conversation) throw new Error('Conversation not found');
-  if (conversation.userId !== userId && conversation.sellerId !== userId) {
-    throw new Error('Access denied');
+  const userRecord = await conversationModel.getUserConversationRecord(userId, conversationId);
+  if (!userRecord) {
+    const conv = await conversationModel.getConversationById(conversationId);
+    if (!conv || (conv.userId !== userId && conv.sellerId !== userId)) {
+      throw new Error('Access denied');
+    }
   }
-
   return messageModel.getMessages(conversationId, limit, lastKey);
 };
 
 const recallMessage = async (conversationId, messageId, userId) => {
-  const conversation = await conversationModel.getConversationById(conversationId);
-  if (!conversation) throw new Error('Conversation not found');
-  if (conversation.userId !== userId && conversation.sellerId !== userId) {
-    throw new Error('Access denied');
+  const userRecord = await conversationModel.getUserConversationRecord(userId, conversationId);
+  if (!userRecord) {
+    const conv = await conversationModel.getConversationById(conversationId);
+    if (!conv || (conv.userId !== userId && conv.sellerId !== userId)) {
+      throw new Error('Access denied');
+    }
   }
-  // Verify sender (only original sender can recall)
   const msg = await messageModel.getMessageById(conversationId, messageId);
   if (!msg) return null;
   if (msg.senderId !== userId) throw new Error('Access denied');
@@ -96,31 +129,43 @@ const recallMessage = async (conversationId, messageId, userId) => {
 };
 
 const deleteMessage = async (conversationId, messageId, userId) => {
-  const conversation = await conversationModel.getConversationById(conversationId);
-  if (!conversation) throw new Error('Conversation not found');
-  if (conversation.userId !== userId && conversation.sellerId !== userId) {
-    throw new Error('Access denied');
+  const userRecord = await conversationModel.getUserConversationRecord(userId, conversationId);
+  if (!userRecord) {
+    const conv = await conversationModel.getConversationById(conversationId);
+    if (!conv || (conv.userId !== userId && conv.sellerId !== userId)) {
+      throw new Error('Access denied');
+    }
   }
   return messageModel.softDeleteMessage(conversationId, messageId, userId);
 };
 
 const addReaction = async (conversationId, messageId, emoji, userId) => {
-  const conversation = await conversationModel.getConversationById(conversationId);
-  if (!conversation) throw new Error('Conversation not found');
-  if (conversation.userId !== userId && conversation.sellerId !== userId) {
-    throw new Error('Access denied');
+  const userRecord = await conversationModel.getUserConversationRecord(userId, conversationId);
+  if (!userRecord) {
+    const conv = await conversationModel.getConversationById(conversationId);
+    if (!conv || (conv.userId !== userId && conv.sellerId !== userId)) {
+      throw new Error('Access denied');
+    }
   }
   return messageModel.addReaction(conversationId, messageId, emoji, userId);
 };
 
 const markAsRead = async (conversationId, userId, userRole) => {
-  const conversation = await conversationModel.getConversationById(conversationId);
-  if (!conversation) throw new Error('Conversation not found');
-  if (conversation.userId !== userId && conversation.sellerId !== userId) {
-    throw new Error('Access denied');
+  const userRecord = await conversationModel.getUserConversationRecord(userId, conversationId);
+
+  if (userRecord) {
+    if (userRecord.conversationType === 'DIRECT') {
+      await conversationModel.resetDirectUnread(userId, conversationId);
+    } else {
+      await conversationModel.resetUnread(userRecord, userRole);
+    }
+    return { success: true };
   }
 
-  await conversationModel.resetUnread(conversation, userRole);
+  // Fallback for PRODUCT convs (seller record found via scan)
+  const conv = await conversationModel.getConversationById(conversationId);
+  if (!conv) throw new Error('Conversation not found');
+  await conversationModel.resetUnread(conv, userRole);
   return { success: true };
 };
 
