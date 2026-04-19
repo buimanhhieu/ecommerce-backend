@@ -18,6 +18,7 @@ const createGroup = async (createdBy, name, description = '', avatarUrl = '') =>
     createdBy,
     createdAt: now,
     updatedAt: now,
+    lastMessageAt: now,
     memberCount: 0,
     rules: '',
   };
@@ -111,7 +112,18 @@ const listGroupsByUser = async (userId) => {
   const memberMap = Object.fromEntries(memberItems.map((m) => [m.groupId, m]));
   return groups
     .map((g) => ({ ...g, memberMeta: memberMap[g.groupId] || {} }))
-    .sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+    .sort((a, b) => (b.lastMessageAt || b.updatedAt || '').localeCompare(a.lastMessageAt || a.updatedAt || ''));
+};
+
+const updateGroupLastMessage = async (groupId, timestamp) => {
+  await docClient.send(
+    new UpdateCommand({
+      TableName: TABLE,
+      Key: { PK: `GROUP#${groupId}` },
+      UpdateExpression: 'SET lastMessageAt = :t',
+      ExpressionAttributeValues: { ':t': timestamp },
+    })
+  );
 };
 
 module.exports = {
@@ -120,4 +132,5 @@ module.exports = {
   updateGroup,
   deleteGroup,
   listGroupsByUser,
+  updateGroupLastMessage,
 };
