@@ -14,11 +14,11 @@ const addMember = async (groupId, userId, role = 'MEMBER') => {
     roleSK: `ROLE#${role}`,
     nickname: '',
     joinedAt: now,
-    mutedUntil: null,
     muteMentionsOnly: false,
     clearedAt: 0,
     unreadCount: 0,
   };
+  // mutedUntil omitted when not muted — GSI3_UserMuted only indexes muted members
 
   try {
     await docClient.send(
