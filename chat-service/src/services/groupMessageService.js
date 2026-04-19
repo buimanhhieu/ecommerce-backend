@@ -1,6 +1,7 @@
 const groupMessageModel = require('../models/groupMessageModel');
 const groupPinModel = require('../models/groupPinModel');
 const groupMemberModel = require('../models/groupMemberModel');
+const groupModel = require('../models/groupModel');
 const { requireMember, requireOwnerOrDeputy } = require('./groupService');
 const { getIO } = require('../config/socket');
 const groupMuteService = require('./groupMuteService');
@@ -47,12 +48,13 @@ const sendGroupMessage = async ({ groupId, senderId, senderRole = 'USER', type =
       });
   });
 
-  // Increment unread for all members except sender (fire-and-forget)
-  Promise.all(
-    members
+  // Increment unread for all members except sender + update group lastMessageAt (fire-and-forget)
+  Promise.all([
+    ...members
       .filter((m) => m.userId !== senderId)
-      .map((m) => groupMemberModel.incrementUnread(groupId, m.userId))
-  ).catch(() => {});
+      .map((m) => groupMemberModel.incrementUnread(groupId, m.userId)),
+    groupModel.updateGroupLastMessage(groupId, message.createdAt),
+  ]).catch(() => {});
 
   return message;
 };
