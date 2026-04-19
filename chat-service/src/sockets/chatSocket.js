@@ -246,6 +246,24 @@ const registerChatHandlers = (io) => {
       });
     });
 
+    // ── Group chat socket events ─────────────────────────────────────────────
+
+    socket.on('join_group', ({ groupId }) => {
+      socket.join(`group:${groupId}`);
+      console.log(`${socket.userId} joined group room group:${groupId}`);
+    });
+
+    socket.on('leave_group', ({ groupId }) => {
+      socket.leave(`group:${groupId}`);
+    });
+
+    socket.on('group_typing', ({ groupId }) => {
+      socket.to(`group:${groupId}`).emit('group_typing', {
+        groupId,
+        userId: socket.userId,
+      });
+    });
+
     socket.on('disconnect', () => {
       console.log(`User disconnected: ${socket.userId}`);
     });
