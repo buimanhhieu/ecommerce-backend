@@ -55,15 +55,32 @@ const searchUserByEmail = async (email) => {
 };
 
 /**
- * Get or create a DIRECT conversation between two users.
+ * Get or create a conversation between two users.
+ * Priority: existing DIRECT → existing PRODUCT (reuse, avoid duplicates) → create new DIRECT.
  */
 const getOrCreateDirectConversation = async (user1Id, user2Id) => {
-  // Check from user1's perspective
+  // 1. Existing DIRECT conversation
   let conv = await conversationModel.findExistingDirectConversation(user1Id, user2Id);
   if (conv) return conv;
-  // Check from user2's perspective (in case user2 initiated before)
   conv = await conversationModel.findExistingDirectConversation(user2Id, user1Id);
   if (conv) return conv;
+
+  // 2. Reuse existing PRODUCT conversation (buyer→seller direction)
+  const user1Convs = await conversationModel.getConversationsByUser(user1Id);
+  const productAsUser1 = user1Convs.find((c) => c.sellerId === user2Id);
+  if (productAsUser1) return productAsUser1;
+
+  // 3. Reuse existing PRODUCT conversation (seller→buyer direction — user2 is buyer)
+  const user2Convs = await conversationModel.getConversationsByUser(user2Id);
+  const productAsUser2 = user2Convs.find((c) => c.sellerId === user1Id);
+  if (productAsUser2) {
+    // Return from user1's perspective if the record exists
+    const user1Record = user1Convs.find((c) => c.conversationId === productAsUser2.conversationId);
+    if (user1Record) return user1Record;
+    // user1 has no record yet for this conv (seller side) — create DIRECT instead
+  }
+
+  // 4. No existing conversation — create new DIRECT
   return conversationModel.createDirectConversation(user1Id, user2Id);
 };
 
@@ -165,11 +182,11 @@ const acceptFriendRequest = async (userId, conversationId, senderRole) => {
 };
 
 /**
- * Get all accepted friends (DIRECT conversations with friendshipStatus = ACCEPTED).
+ * Get all accepted friends — any conversation (DIRECT or PRODUCT) with friendshipStatus = ACCEPTED.
  */
 const getFriends = async (userId) => {
   const convs = await conversationModel.getConversationsByUser(userId);
-  return convs.filter((c) => c.conversationType === 'DIRECT' && c.friendshipStatus === 'ACCEPTED');
+  return convs.filter((c) => c.friendshipStatus === 'ACCEPTED');
 };
 
 module.exports = {
