@@ -27,6 +27,7 @@ const registerChatHandlers = (io) => {
           content,
         });
 
+        // Broadcast message to all clients in the conversation room
         io.to(conversationId).emit('new_message', { message });
 
         const recipientId =
