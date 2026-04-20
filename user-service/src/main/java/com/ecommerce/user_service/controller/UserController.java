@@ -51,6 +51,11 @@ public class UserController {
         return ResponseEntity.ok(userService.getProfileById(userId));
     }
 
+    @GetMapping("/{id}")
+    public ResponseEntity<UserResponse> getProfileById(@PathVariable("id") String userId) {
+        return ResponseEntity.ok(userService.getProfileById(userId));
+    }
+
     @PutMapping("/me")
     public ResponseEntity<UserResponse> updateProfile(
             Principal principal,
