@@ -10,9 +10,11 @@ import java.util.List;
 
 public interface UserService {
 
-    UserResponse getProfile(String userId);
+    UserResponse getProfile(String userId, String email);
 
     UserResponse getProfileById(String userId);
+
+    UserResponse searchByEmail(String email);
 
     UserResponse updateProfile(String userId, UserProfileRequest request);
 

@@ -31,4 +31,7 @@ public class User {
 
     @Column(name = "avatar_url")
     private String avatarUrl;
+
+    @Column(name = "email", unique = true)
+    private String email;
 }

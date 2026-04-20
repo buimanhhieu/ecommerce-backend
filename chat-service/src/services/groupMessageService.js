@@ -1,0 +1,162 @@
+const groupMessageModel = require('../models/groupMessageModel');
+const groupPinModel = require('../models/groupPinModel');
+const groupMemberModel = require('../models/groupMemberModel');
+const groupModel = require('../models/groupModel');
+const { requireMember, requireOwnerOrDeputy } = require('./groupService');
+const { getIO } = require('../config/socket');
+const groupMuteService = require('./groupMuteService');
+
+const safeEmit = (fn) => {
+  try { fn(); } catch (_) {}
+};
+
+const sendGroupMessage = async ({ groupId, senderId, senderRole = 'USER', type = 'TEXT', content, replyTo = null, mentions = [] }) => {
+  await requireMember(groupId, senderId);
+
+  const message = await groupMessageModel.createGroupMessage({
+    groupId,
+    senderId,
+    senderRole,
+    type,
+    content,
+    replyTo,
+    mentions,
+  });
+
+  const members = await groupMemberModel.listMembers(groupId);
+
+  safeEmit(() => {
+    const io = getIO();
+    // Broadcast to group room
+    io.to(`group:${groupId}`).emit('new_group_message', { groupId, message });
+
+    // Notify each member except sender
+    members
+      .filter((m) => m.userId !== senderId)
+      .forEach((m) => {
+        const isMention = mentions.includes(m.userId);
+        const shouldNotify = groupMuteService.shouldNotify(m, isMention);
+        if (shouldNotify) {
+          io.to(`user:${m.userId}`).emit('new_notification', {
+            groupId,
+            fromUserId: senderId,
+            preview: type === 'TEXT' ? content?.slice(0, 60) : `[${type}]`,
+            type: 'GROUP_MESSAGE',
+            timestamp: message.createdAt,
+          });
+        }
+      });
+  });
+
+  // Increment unread for all members except sender + update group lastMessageAt (fire-and-forget)
+  Promise.all([
+    ...members
+      .filter((m) => m.userId !== senderId)
+      .map((m) => groupMemberModel.incrementUnread(groupId, m.userId)),
+    groupModel.updateGroupLastMessage(groupId, message.createdAt),
+  ]).catch(() => {});
+
+  return message;
+};
+
+const getGroupMessages = async (groupId, userId, limit = 30, lastKey = null) => {
+  const member = await requireMember(groupId, userId);
+  const clearedAt = member.clearedAt || 0;
+  return groupMessageModel.getGroupMessages(groupId, userId, limit, lastKey, clearedAt);
+};
+
+const recallGroupMessage = async (groupId, messageId, requesterId) => {
+  const member = await requireMember(groupId, requesterId);
+
+  const msg = await groupMessageModel.getGroupMessageById(groupId, messageId);
+  if (!msg) throw Object.assign(new Error('Tin nhắn không tồn tại'), { status: 404 });
+
+  // Only sender OR owner/deputy can recall
+  if (msg.senderId !== requesterId && member.role === 'MEMBER') {
+    throw Object.assign(new Error('Không có quyền thu hồi tin nhắn này'), { status: 403 });
+  }
+
+  const recalled = await groupMessageModel.recallGroupMessage(groupId, messageId);
+
+  safeEmit(() => {
+    const io = getIO();
+    io.to(`group:${groupId}`).emit('group_message_recalled', { groupId, messageId });
+  });
+
+  return recalled;
+};
+
+const deleteGroupMessage = async (groupId, messageId, requesterId) => {
+  await requireMember(groupId, requesterId);
+  return groupMessageModel.softDeleteGroupMessage(groupId, messageId, requesterId);
+};
+
+const addGroupReaction = async (groupId, messageId, emoji, userId) => {
+  await requireMember(groupId, userId);
+  const result = await groupMessageModel.addGroupReaction(groupId, messageId, emoji, userId);
+
+  safeEmit(() => {
+    const io = getIO();
+    io.to(`group:${groupId}`).emit('group_reaction_updated', { groupId, messageId, reactions: result.reactions });
+  });
+
+  return result;
+};
+
+const pinMessage = async (groupId, messageId, requesterId) => {
+  await requireOwnerOrDeputy(groupId, requesterId);
+
+  const msg = await groupMessageModel.getGroupMessageById(groupId, messageId);
+  if (!msg) throw Object.assign(new Error('Tin nhắn không tồn tại'), { status: 404 });
+
+  const pin = await groupPinModel.pinMessage({
+    groupId,
+    messageId,
+    pinnedBy: requesterId,
+    senderId: msg.senderId,
+    type: msg.type,
+    content: msg.content,
+  });
+
+  await groupMessageModel.setPinned(groupId, messageId, true);
+
+  safeEmit(() => {
+    const io = getIO();
+    io.to(`group:${groupId}`).emit('group_message_pinned', { groupId, pin });
+  });
+
+  return pin;
+};
+
+const unpinMessage = async (groupId, messageId, requesterId) => {
+  await requireOwnerOrDeputy(groupId, requesterId);
+
+  await groupPinModel.unpinMessage(groupId, messageId);
+  await groupMessageModel.setPinned(groupId, messageId, false);
+
+  safeEmit(() => {
+    const io = getIO();
+    io.to(`group:${groupId}`).emit('group_message_unpinned', { groupId, messageId });
+  });
+};
+
+const getPinnedMessages = async (groupId, requesterId) => {
+  await requireMember(groupId, requesterId);
+  return groupPinModel.listPinnedMessages(groupId);
+};
+
+const markAsRead = async (groupId, userId) => {
+  await groupMemberModel.resetUnread(groupId, userId);
+};
+
+module.exports = {
+  sendGroupMessage,
+  getGroupMessages,
+  recallGroupMessage,
+  deleteGroupMessage,
+  addGroupReaction,
+  pinMessage,
+  unpinMessage,
+  getPinnedMessages,
+  markAsRead,
+};

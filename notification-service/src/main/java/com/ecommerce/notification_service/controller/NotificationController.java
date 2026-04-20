@@ -53,6 +53,18 @@ public class NotificationController {
         return ResponseEntity.ok(response);
     }
 
+    // Đánh dấu tất cả đã đọc
+    // PUT /notifications/read-all
+    @PutMapping("/read-all")
+    public ResponseEntity<Map<String, Object>> markAllAsRead(
+            @RequestHeader("X-User-Id") String userId) {
+        notificationService.markAllAsRead(userId);
+        Map<String, Object> response = new HashMap<>();
+        response.put("success", true);
+        response.put("message", "Đã đánh dấu tất cả đã đọc!");
+        return ResponseEntity.ok(response);
+    }
+
     // Tạo thông báo thủ công (Admin/System dùng)
     // POST /notifications
     @PostMapping

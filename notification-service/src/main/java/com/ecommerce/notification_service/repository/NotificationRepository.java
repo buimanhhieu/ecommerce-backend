@@ -14,4 +14,7 @@ public interface NotificationRepository extends JpaRepository<Notification, Stri
 
     // Đếm số lượng thông báo chưa đọc
     long countByUserIdAndIsReadFalse(String userId);
+
+    // Lấy tất cả thông báo chưa đọc của user (để mark all read)
+    List<Notification> findByUserIdAndIsReadFalse(String userId);
 }

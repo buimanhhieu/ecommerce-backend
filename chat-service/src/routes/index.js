@@ -3,6 +3,12 @@ const router = express.Router();
 const authMiddleware = require('../middleware/authMiddleware');
 const chatController = require('../controllers/chatController');
 const uploadController = require('../controllers/uploadController');
+const friendController = require('../controllers/friendController');
+const groupController = require('../controllers/groupController');
+const groupMemberController = require('../controllers/groupMemberController');
+const groupMessageController = require('../controllers/groupMessageController');
+const pollController = require('../controllers/pollController');
+const reminderController = require('../controllers/reminderController');
 
 router.use(authMiddleware);
 
@@ -17,5 +23,54 @@ router.delete('/conversations/:id', chatController.deleteConversation);
 router.delete('/conversations/:id/messages/:msgId', chatController.deleteMessage);
 router.post('/conversations/:id/messages/:msgId/reactions', chatController.addReaction);
 router.post('/upload', uploadController.upload.single('file'), uploadController.uploadFile);
+
+// Friend / contact routes
+router.get('/users/search', friendController.searchUser);
+router.post('/friends/request', friendController.sendFriendRequest);
+router.post('/friends/accept', friendController.acceptFriendRequest);
+router.get('/friends', friendController.getFriends);
+
+// ─── Group routes ────────────────────────────────────────────────────────────
+router.post('/groups', groupController.createGroup);
+router.get('/groups', groupController.listUserGroups);
+router.get('/groups/:groupId', groupController.getGroup);
+router.put('/groups/:groupId', groupController.updateGroupInfo);
+router.delete('/groups/:groupId', groupController.deleteGroup);
+router.post('/groups/:groupId/avatar', groupController.uploadGroupAvatar);
+
+// Members
+router.get('/groups/:groupId/members', groupMemberController.getMembers);
+router.post('/groups/:groupId/members', groupMemberController.addMembers);
+router.delete('/groups/:groupId/members/:userId', groupMemberController.removeMember);
+router.put('/groups/:groupId/members/:userId/role', groupMemberController.changeRole);
+router.put('/groups/:groupId/members/:userId/nickname', groupMemberController.updateNickname);
+router.post('/groups/:groupId/leave', groupMemberController.leaveGroup);
+
+// Messages, pins, reactions, mute
+router.get('/groups/:groupId/messages', groupMessageController.getGroupMessages);
+router.post('/groups/:groupId/messages', groupMessageController.sendGroupMessage);
+router.put('/groups/:groupId/messages/:msgId/recall', groupMessageController.recallGroupMessage);
+router.delete('/groups/:groupId/messages/:msgId', groupMessageController.deleteGroupMessage);
+router.post('/groups/:groupId/messages/:msgId/reactions', groupMessageController.addGroupReaction);
+router.get('/groups/:groupId/pins', groupMessageController.getPinnedMessages);
+router.post('/groups/:groupId/messages/:msgId/pin', groupMessageController.pinMessage);
+router.delete('/groups/:groupId/messages/:msgId/pin', groupMessageController.unpinMessage);
+router.put('/groups/:groupId/read', groupMessageController.markAsRead);
+router.post('/groups/:groupId/mute', groupMessageController.muteGroup);
+router.delete('/groups/:groupId/mute', groupMessageController.unmuteGroup);
+
+// Polls
+router.post('/groups/:groupId/polls', pollController.createPoll);
+router.get('/groups/:groupId/polls', pollController.listPolls);
+router.get('/groups/:groupId/polls/:pollId', pollController.getPoll);
+router.post('/groups/:groupId/polls/:pollId/vote', pollController.vote);
+router.delete('/groups/:groupId/polls/:pollId/vote', pollController.unvote);
+router.post('/groups/:groupId/polls/:pollId/close', pollController.closePoll);
+
+// Reminders
+router.post('/groups/:groupId/reminders', reminderController.createReminder);
+router.get('/groups/:groupId/reminders', reminderController.listReminders);
+router.put('/groups/:groupId/reminders/:reminderId/done', reminderController.markDone);
+router.delete('/groups/:groupId/reminders/:reminderId', reminderController.deleteReminder);
 
 module.exports = router;

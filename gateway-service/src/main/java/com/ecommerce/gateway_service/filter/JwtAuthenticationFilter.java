@@ -44,12 +44,16 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
 
         String userId = jwtUtil.extractUserId(token);
         String role = jwtUtil.extractRole(token);
+        String email = jwtUtil.extractEmail(token);
 
-        ServerHttpRequest mutatedRequest = exchange.getRequest()
+        ServerHttpRequest.Builder mutatedBuilder = exchange.getRequest()
                 .mutate()
                 .header("X-User-Id", userId)
-                .header("X-Role", role)
-                .build();
+                .header("X-Role", role);
+        if (email != null && !email.isBlank()) {
+            mutatedBuilder.header("X-User-Email", email);
+        }
+        ServerHttpRequest mutatedRequest = mutatedBuilder.build();
 
         return chain.filter(exchange.mutate().request(mutatedRequest).build());
     }
