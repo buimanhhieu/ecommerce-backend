@@ -304,27 +304,6 @@ const updateFriendshipStatus = async (conversationId, userId1, userId2, status) 
   ]);
 };
 
-const deleteConversation = async (conversationId, userId) => {
-  const conv = await scanConversationById(conversationId);
-  if (!conv) return;
-  const { UpdateCommand } = require('@aws-sdk/lib-dynamodb');
-  
-  const currentDeletedBy = conv.deletedBy || [];
-  if (!currentDeletedBy.includes(userId)) {
-    currentDeletedBy.push(userId);
-  }
-
-  const clearedAtField = `clearedAt_${userId.replace(/[^a-zA-Z0-9_]/g, '')}`;
-
-  await docClient.send(new UpdateCommand({
-    TableName: TABLE,
-    Key: { PK: conv.PK, SK: conv.SK },
-    UpdateExpression: 'SET deletedBy = :db, #clearedAt = :ts',
-    ExpressionAttributeNames: { '#clearedAt': clearedAtField },
-    ExpressionAttributeValues: { ':db': currentDeletedBy, ':ts': Date.now() }
-  }));
-};
-
 module.exports = {
   createConversation,
   findExistingConversation,
