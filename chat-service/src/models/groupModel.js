@@ -21,6 +21,8 @@ const createGroup = async (createdBy, name, description = '', avatarUrl = '') =>
     lastMessageAt: now,
     memberCount: 0,
     rules: '',
+    allowMemberPost: true,        // default: all members can post
+    highlightAdminMessages: false, // default: no special highlight
   };
 
   await docClient.send(new PutCommand({ TableName: TABLE, Item: item }));
@@ -38,7 +40,7 @@ const getGroupById = async (groupId) => {
 };
 
 const updateGroup = async (groupId, fields) => {
-  const allowed = ['name', 'description', 'avatarUrl', 'rules', 'memberCount'];
+  const allowed = ['name', 'description', 'avatarUrl', 'rules', 'memberCount', 'allowMemberPost', 'highlightAdminMessages'];
   const updates = Object.entries(fields).filter(([k]) => allowed.includes(k));
   if (updates.length === 0) return null;
 

@@ -13,7 +13,7 @@ const getTTL = () => Math.floor(Date.now() / 1000) + TTL_DAYS * 24 * 60 * 60;
  * PK = GROUP#groupId#SHARD#N  (N = timestamp % 10)
  * SK = MSG#timestamp#messageId
  */
-const createGroupMessage = async ({ groupId, senderId, senderRole = 'USER', type = 'TEXT', content, replyTo = null, mentions = [] }) => {
+const createGroupMessage = async ({ groupId, senderId, senderRole = 'USER', type = 'TEXT', content, replyTo = null, mentions = [], important = false }) => {
   const messageId = uuidv4();
   const now = new Date().toISOString();
   const shard = Date.now() % NUM_SHARDS;
@@ -33,6 +33,7 @@ const createGroupMessage = async ({ groupId, senderId, senderRole = 'USER', type
     replyTo: replyTo || null,
     mentions: mentions || [],
     isPinned: false,
+    important: !!important,
     createdAt: now,
     ttl: getTTL(),
   };

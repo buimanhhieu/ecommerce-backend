@@ -10,8 +10,14 @@ const safeEmit = (fn) => {
   try { fn(); } catch (_) {}
 };
 
-const sendGroupMessage = async ({ groupId, senderId, senderRole = 'USER', type = 'TEXT', content, replyTo = null, mentions = [] }) => {
-  await requireMember(groupId, senderId);
+const sendGroupMessage = async ({ groupId, senderId, senderRole = 'USER', type = 'TEXT', content, replyTo = null, mentions = [], important = false }) => {
+  const member = await requireMember(groupId, senderId);
+
+  // Check if posting is restricted to owner/deputy only
+  const group = await groupModel.getGroupById(groupId);
+  if (group && group.allowMemberPost === false && member.role === 'MEMBER') {
+    throw Object.assign(new Error('Chỉ trưởng nhóm và phó nhóm mới được gửi tin nhắn'), { status: 403 });
+  }
 
   const message = await groupMessageModel.createGroupMessage({
     groupId,
@@ -21,6 +27,7 @@ const sendGroupMessage = async ({ groupId, senderId, senderRole = 'USER', type =
     content,
     replyTo,
     mentions,
+    important,
   });
 
   const members = await groupMemberModel.listMembers(groupId);
