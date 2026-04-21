@@ -32,11 +32,18 @@ const registerChatHandlers = (io) => {
           content,
         });
 
-        // Broadcast message to all clients in the conversation room
-        io.to(conversationId).emit('new_message', { message });
-
         const recipientId =
           socket.userId === conversation.userId ? conversation.sellerId : conversation.userId;
+
+        // Ensure conversationId is in payload so the frontend can route the message correctly
+        const payload = { message: { ...message, conversationId } };
+
+        // Broadcast to conversation room (users who have opened this chat)
+        io.to(conversationId).emit('new_message', payload);
+
+        // Also push to each participant's personal room for global real-time delivery
+        io.to(`user:${socket.userId}`).emit('new_message', payload);
+        io.to(`user:${recipientId}`).emit('new_message', payload);
 
         io.to(`user:${recipientId}`).emit('new_notification', {
           conversationId,
