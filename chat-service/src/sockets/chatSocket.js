@@ -77,6 +77,20 @@ const registerChatHandlers = (io) => {
       }
     });
 
+    // Group read receipt
+    socket.on('group_mark_read', async ({ groupId }) => {
+      try {
+        await groupMessageService.markAsRead(groupId, socket.userId);
+        // Broadcast to all group members so they can update "Đã xem" indicators
+        socket.to(`group:${groupId}`).emit('group_message_read', {
+          groupId,
+          userId: socket.userId,
+        });
+      } catch (err) {
+        // silent — not critical
+      }
+    });
+
     socket.on('recall_message', async ({ conversationId, messageId }) => {
       try {
         const result = await chatService.recallMessage(conversationId, messageId, socket.userId);
