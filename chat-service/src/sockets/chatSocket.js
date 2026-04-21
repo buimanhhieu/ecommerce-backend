@@ -289,7 +289,8 @@ const registerChatHandlers = (io) => {
             callerId: socket.userId,
             callerName: callerName || socket.userId,
             startedAt: null,   // set when first other member joins
-            participants: new Set([socket.userId]),
+            // Map<userId, userName> so we can send real names to late joiners
+            participants: new Map([[socket.userId, callerName || socket.userId]]),
           });
         }
 
@@ -318,18 +319,20 @@ const registerChatHandlers = (io) => {
         if (!meta) return;
 
         socket.join(`gcall:${callId}`);
-        meta.participants.add(socket.userId);
+        const resolvedName = userName || socket.userId;
+        // Store real name in the Map so late joiners get correct names
+        meta.participants.set(socket.userId, resolvedName);
 
         // Mark startedAt when at least 2 people are in the call
         if (!meta.startedAt && meta.participants.size >= 2) {
           meta.startedAt = Date.now();
         }
 
-        // Build list of existing participants (everyone except the joiner)
+        // Build list of existing participants with REAL names (everyone except the joiner)
         const existingParticipants = [];
-        meta.participants.forEach((uid) => {
+        meta.participants.forEach((uName, uid) => {
           if (uid !== socket.userId) {
-            existingParticipants.push({ userId: uid, userName: uid });
+            existingParticipants.push({ userId: uid, userName: uName });
           }
         });
 
@@ -338,7 +341,7 @@ const registerChatHandlers = (io) => {
           groupId,
           callId,
           userId: socket.userId,
-          userName: userName || socket.userId,
+          userName: resolvedName,
         });
 
         // Tell the joiner about existing participants so they can create peer connections
@@ -346,7 +349,7 @@ const registerChatHandlers = (io) => {
           groupId,
           callId,
           userId: socket.userId,
-          userName: userName || socket.userId,
+          userName: resolvedName,
           existingParticipants,
         });
 
@@ -360,7 +363,7 @@ const registerChatHandlers = (io) => {
       try {
         const meta = activeGroupCalls.get(callId);
         if (meta) {
-          meta.participants.delete(socket.userId);
+          meta.participants.delete(socket.userId); // Map.delete works same as Set.delete
 
           // If no participants left, end the call and save a CALL message
           if (meta.participants.size === 0) {
@@ -426,7 +429,7 @@ const registerChatHandlers = (io) => {
     socket.on('disconnect', () => {
       // Clean up any group calls this user was in
       activeGroupCalls.forEach(async (meta, callId) => {
-        if (!meta.participants.has(socket.userId)) return;
+        if (!meta.participants.has(socket.userId)) return; // Map.has works same as Set.has
 
         meta.participants.delete(socket.userId);
         io.to(`gcall:${callId}`).emit('group_call_participant_left', {
