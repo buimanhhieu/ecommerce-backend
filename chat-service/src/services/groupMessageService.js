@@ -59,6 +59,29 @@ const sendGroupMessage = async ({ groupId, senderId, senderRole = 'USER', type =
   return message;
 };
 
+/**
+ * Save a system/CALL message without member check — for internal use (e.g. call records).
+ */
+const sendSystemGroupMessage = async ({ groupId, senderId, type = 'CALL', content }) => {
+  const message = await groupMessageModel.createGroupMessage({
+    groupId,
+    senderId,
+    senderRole: 'USER',
+    type,
+    content,
+  });
+
+  const members = await groupMemberModel.listMembers(groupId).catch(() => []);
+  Promise.all([
+    ...members
+      .filter((m) => m.userId !== senderId)
+      .map((m) => groupMemberModel.incrementUnread(groupId, m.userId)),
+    groupModel.updateGroupLastMessage(groupId, message.createdAt),
+  ]).catch(() => {});
+
+  return message;
+};
+
 const getGroupMessages = async (groupId, userId, limit = 30, lastKey = null) => {
   const member = await requireMember(groupId, userId);
   const clearedAt = member.clearedAt || 0;
@@ -151,6 +174,7 @@ const markAsRead = async (groupId, userId) => {
 
 module.exports = {
   sendGroupMessage,
+  sendSystemGroupMessage,
   getGroupMessages,
   recallGroupMessage,
   deleteGroupMessage,
