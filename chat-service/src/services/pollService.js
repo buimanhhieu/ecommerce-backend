@@ -67,6 +67,19 @@ const vote = async (groupId, pollId, optionIds, userId) => {
     });
   });
 
+  // Re-emit the poll message with bumped timestamp so it moves to bottom (Zalo behavior)
+  const pollMessage = await groupMessageModel.getGroupMessageById(groupId, updated.messageId);
+  if (pollMessage) {
+    safeEmit(() => {
+      const io = getIO();
+      io.to(`group:${groupId}`).emit('new_group_message', {
+        groupId,
+        message: { ...pollMessage, createdAt: new Date().toISOString() },
+        poll: updated,
+      });
+    });
+  }
+
   return updated;
 };
 
@@ -90,6 +103,19 @@ const unvote = async (groupId, pollId, userId) => {
       closed: false,
     });
   });
+
+  // Re-emit the poll message with bumped timestamp so it moves to bottom (Zalo behavior)
+  const pollMessage = await groupMessageModel.getGroupMessageById(groupId, updated.messageId);
+  if (pollMessage) {
+    safeEmit(() => {
+      const io = getIO();
+      io.to(`group:${groupId}`).emit('new_group_message', {
+        groupId,
+        message: { ...pollMessage, createdAt: new Date().toISOString() },
+        poll: updated,
+      });
+    });
+  }
 
   return updated;
 };

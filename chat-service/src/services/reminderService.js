@@ -68,12 +68,23 @@ const checkDueReminders = async () => {
     const due = await reminderModel.listDueReminders(today);
 
     for (const reminder of due) {
-      const { groupId, reminderId, title, participants } = reminder;
+      const { groupId, reminderId, title, participants, remindAt, createdBy } = reminder;
+
+      // Post a fired REMINDER message bubble into the group chat
+      const firedMessage = await groupMessageModel.createGroupMessage({
+        groupId,
+        senderId: createdBy,
+        type: 'REMINDER',
+        content: JSON.stringify({ reminderId, title, remindAt, participants, fired: true }),
+      }).catch(() => null);
 
       // Emit to group room
       safeEmit(() => {
         const io = getIO();
         io.to(`group:${groupId}`).emit('reminder_triggered', { groupId, reminderId, title });
+        if (firedMessage) {
+          io.to(`group:${groupId}`).emit('new_group_message', { groupId, message: firedMessage });
+        }
 
         // Notify each participant personally
         (participants || []).forEach((uid) => {
