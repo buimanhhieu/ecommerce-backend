@@ -34,13 +34,16 @@ const sendGroupMessage = async ({ groupId, senderId, senderRole = 'USER', type =
 
   safeEmit(() => {
     const io = getIO();
-    // Broadcast to group room
+    // Broadcast to group room (for members currently viewing this group)
     io.to(`group:${groupId}`).emit('new_group_message', { groupId, message });
 
-    // Notify each member except sender
-    members
-      .filter((m) => m.userId !== senderId)
-      .forEach((m) => {
+    // Also deliver to each member's personal room so they receive the message
+    // even when they're in a different chat or haven't joined the group socket room.
+    members.forEach((m) => {
+      io.to(`user:${m.userId}`).emit('new_group_message', { groupId, message });
+
+      // Push notification (only for non-sender, non-muted members)
+      if (m.userId !== senderId) {
         const isMention = mentions.includes(m.userId);
         const shouldNotify = groupMuteService.shouldNotify(m, isMention);
         if (shouldNotify) {
@@ -52,7 +55,8 @@ const sendGroupMessage = async ({ groupId, senderId, senderRole = 'USER', type =
             timestamp: message.createdAt,
           });
         }
-      });
+      }
+    });
   });
 
   // Increment unread for all members except sender + update group lastMessageAt (fire-and-forget)
