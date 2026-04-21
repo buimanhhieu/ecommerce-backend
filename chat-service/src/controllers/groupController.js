@@ -40,8 +40,10 @@ const getGroup = async (req, res) => {
 
 const updateGroupInfo = async (req, res) => {
   try {
-    const { name, description, rules } = req.body;
-    const updated = await groupService.updateGroupInfo(req.params.groupId, req.userId, { name, description, rules });
+    const { name, description, rules, allowMemberPost, highlightAdminMessages } = req.body;
+    const updated = await groupService.updateGroupInfo(req.params.groupId, req.userId, {
+      name, description, rules, allowMemberPost, highlightAdminMessages,
+    });
     res.json({ success: true, data: updated });
   } catch (err) { handleErr(res, err); }
 };
