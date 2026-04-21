@@ -13,7 +13,7 @@ const getTTL = () => Math.floor(Date.now() / 1000) + TTL_DAYS * 24 * 60 * 60;
  * PK = GROUP#groupId#SHARD#N  (N = timestamp % 10)
  * SK = MSG#timestamp#messageId
  */
-const createGroupMessage = async ({ groupId, senderId, senderRole = 'USER', type = 'TEXT', content, replyTo = null, mentions = [] }) => {
+const createGroupMessage = async ({ groupId, senderId, senderRole = 'USER', type = 'TEXT', content, replyTo = null, mentions = [], important = false }) => {
   const messageId = uuidv4();
   const now = new Date().toISOString();
   const shard = Date.now() % NUM_SHARDS;
@@ -33,6 +33,7 @@ const createGroupMessage = async ({ groupId, senderId, senderRole = 'USER', type
     replyTo: replyTo || null,
     mentions: mentions || [],
     isPinned: false,
+    important: !!important,
     createdAt: now,
     ttl: getTTL(),
   };
@@ -182,10 +183,25 @@ const setPinned = async (groupId, messageId, isPinned) => {
   return { messageId, isPinned };
 };
 
+const updateGroupMessageContent = async (groupId, messageId, content) => {
+  const msg = await getGroupMessageById(groupId, messageId);
+  if (!msg) return null;
+  await docClient.send(
+    new UpdateCommand({
+      TableName: TABLE,
+      Key: { PK: msg.PK, SK: msg.SK },
+      UpdateExpression: 'SET content = :c',
+      ExpressionAttributeValues: { ':c': content },
+    })
+  );
+  return { ...msg, content };
+};
+
 module.exports = {
   createGroupMessage,
   getGroupMessages,
   getGroupMessageById,
+  updateGroupMessageContent,
   recallGroupMessage,
   softDeleteGroupMessage,
   addGroupReaction,

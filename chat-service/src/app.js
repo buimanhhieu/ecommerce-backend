@@ -6,6 +6,7 @@ const chatRoutes = require('./routes');
 const { initSocket } = require('./config/socket');
 const { registerChatHandlers } = require('./sockets/chatSocket');
 const reminderService = require('./services/reminderService');
+const pollService = require('./services/pollService');
 
 const app = express();
 const server = http.createServer(app);
@@ -30,5 +31,7 @@ server.listen(PORT, () => {
 
 // Reminder cron — check every 60 seconds
 setInterval(reminderService.checkDueReminders, 60 * 1000);
+// Poll auto-close cron — check every 30 seconds
+setInterval(pollService.checkAutoClosePolls, 30 * 1000);
 
 module.exports = { app, server, io };

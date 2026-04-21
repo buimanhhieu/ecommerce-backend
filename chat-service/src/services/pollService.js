@@ -8,31 +8,53 @@ const safeEmit = (fn) => {
   try { fn(); } catch (_) {}
 };
 
-const createPoll = async (groupId, senderId, question, options, isMultiple) => {
+const createPoll = async (groupId, senderId, question, options, isMultiple, autoCloseAt = null) => {
   await requireMember(groupId, senderId);
 
-  // First create a placeholder message to get a messageId
+  // Create placeholder message — content will be set to pollId below
   const message = await groupMessageModel.createGroupMessage({
     groupId,
     senderId,
     type: 'POLL',
-    content: '', // will be updated with pollId after creation
+    content: '_pending_',
   });
 
-  const poll = await pollModel.createPoll(groupId, message.messageId, question, options, isMultiple, senderId);
+  const poll = await pollModel.createPoll(
+    groupId, message.messageId, question, options, isMultiple, senderId, autoCloseAt
+  );
 
-  // Update message content to reference pollId
-  // (poll data is embedded in the new_group_message event for clients)
+  // Patch message content in DB to store pollId permanently
+  await groupMessageModel.updateGroupMessageContent(groupId, message.messageId, poll.pollId);
+
+  const finalMessage = { ...message, content: poll.pollId };
+
   safeEmit(() => {
     const io = getIO();
     io.to(`group:${groupId}`).emit('new_group_message', {
       groupId,
-      message: { ...message, content: poll.pollId },
+      message: finalMessage,
       poll,
     });
   });
 
-  return { message, poll };
+  return { message: finalMessage, poll };
+};
+
+/**
+ * Helper: re-emit the poll message with correct pollId content and bumped timestamp.
+ */
+const reEmitPollMessage = async (groupId, poll) => {
+  const pollMessage = await groupMessageModel.getGroupMessageById(groupId, poll.messageId);
+  if (!pollMessage) return;
+  safeEmit(() => {
+    const io = getIO();
+    io.to(`group:${groupId}`).emit('new_group_message', {
+      groupId,
+      // Always override content with pollId so clients can look it up in cache
+      message: { ...pollMessage, content: poll.pollId, createdAt: new Date().toISOString() },
+      poll,
+    });
+  });
 };
 
 const vote = async (groupId, pollId, optionIds, userId) => {
@@ -41,32 +63,30 @@ const vote = async (groupId, pollId, optionIds, userId) => {
   const poll = await pollModel.getPoll(groupId, pollId);
   if (!poll) throw Object.assign(new Error('Bình chọn không tồn tại'), { status: 404 });
   if (poll.closedAt) throw Object.assign(new Error('Bình chọn đã kết thúc'), { status: 400 });
+  // Auto-close check
+  if (poll.autoCloseAt && Date.now() > poll.autoCloseAt) {
+    await pollModel.closePoll(groupId, pollId).catch(() => {});
+    throw Object.assign(new Error('Bình chọn đã hết thời gian'), { status: 400 });
+  }
 
-  // Validate optionIds
   const validIds = poll.options.map((o) => o.optionId);
   const invalid = optionIds.filter((id) => !validIds.includes(id));
   if (invalid.length > 0) throw Object.assign(new Error('Option không hợp lệ'), { status: 400 });
-
-  // Enforce single-choice rule
   if (!poll.isMultiple && optionIds.length > 1) {
     throw Object.assign(new Error('Bình chọn này chỉ cho phép chọn 1 đáp án'), { status: 400 });
   }
 
   await pollVoteModel.vote(groupId, pollId, userId, optionIds);
-
-  // Fetch updated poll for broadcast (only voteCount, not voter list)
   const updated = await pollModel.getPoll(groupId, pollId);
 
   safeEmit(() => {
     const io = getIO();
     io.to(`group:${groupId}`).emit('poll_updated', {
-      groupId,
-      pollId,
-      options: updated.options,
-      closed: !!updated.closedAt,
+      groupId, pollId, options: updated.options, closed: !!updated.closedAt,
     });
   });
 
+  await reEmitPollMessage(groupId, updated);
   return updated;
 };
 
@@ -78,19 +98,16 @@ const unvote = async (groupId, pollId, userId) => {
   if (poll.closedAt) throw Object.assign(new Error('Bình chọn đã kết thúc'), { status: 400 });
 
   await pollVoteModel.unvote(groupId, pollId, userId);
-
   const updated = await pollModel.getPoll(groupId, pollId);
 
   safeEmit(() => {
     const io = getIO();
     io.to(`group:${groupId}`).emit('poll_updated', {
-      groupId,
-      pollId,
-      options: updated.options,
-      closed: false,
+      groupId, pollId, options: updated.options, closed: false,
     });
   });
 
+  await reEmitPollMessage(groupId, updated);
   return updated;
 };
 
@@ -101,7 +118,6 @@ const closePoll = async (groupId, pollId, requesterId) => {
   if (!poll) throw Object.assign(new Error('Bình chọn không tồn tại'), { status: 404 });
   if (poll.closedAt) throw Object.assign(new Error('Bình chọn đã kết thúc'), { status: 400 });
 
-  // Only creator or OWNER/DEPUTY can close
   const member = await (require('./groupService')).requireMember(groupId, requesterId);
   if (poll.createdBy !== requesterId && member.role === 'MEMBER') {
     throw Object.assign(new Error('Không có quyền kết thúc bình chọn này'), { status: 403 });
@@ -112,10 +128,7 @@ const closePoll = async (groupId, pollId, requesterId) => {
   safeEmit(() => {
     const io = getIO();
     io.to(`group:${groupId}`).emit('poll_updated', {
-      groupId,
-      pollId,
-      options: poll.options,
-      closed: true,
+      groupId, pollId, options: poll.options, closed: true,
     });
   });
 };
@@ -125,7 +138,6 @@ const getPoll = async (groupId, pollId, requesterId) => {
   const poll = await pollModel.getPoll(groupId, pollId);
   if (!poll) throw Object.assign(new Error('Bình chọn không tồn tại'), { status: 404 });
 
-  // Attach user's own vote
   const myVote = await pollVoteModel.getVote(pollId, requesterId);
   return { ...poll, myVote: myVote ? myVote.optionIds : [] };
 };
@@ -135,6 +147,29 @@ const listPolls = async (groupId, requesterId) => {
   return pollModel.listPolls(groupId);
 };
 
+/**
+ * Auto-close polls whose autoCloseAt has passed. Called by setInterval.
+ */
+const checkAutoClosePolls = async () => {
+  try {
+    const due = await pollModel.listDueAutoClose();
+    for (const poll of due) {
+      const { groupId, pollId } = poll;
+      await pollModel.closePoll(groupId, pollId).catch(() => {});
+      safeEmit(() => {
+        const io = getIO();
+        io.to(`group:${groupId}`).emit('poll_updated', {
+          groupId, pollId, options: poll.options, closed: true,
+        });
+      });
+      // Re-emit message so card updates to closed state in chat
+      await reEmitPollMessage(groupId, { ...poll, closedAt: new Date().toISOString() });
+    }
+  } catch (err) {
+    console.error('[pollService] checkAutoClosePolls error:', err.message);
+  }
+};
+
 module.exports = {
   createPoll,
   vote,
@@ -142,4 +177,5 @@ module.exports = {
   closePoll,
   getPoll,
   listPolls,
+  checkAutoClosePolls,
 };
