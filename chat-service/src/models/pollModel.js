@@ -4,7 +4,7 @@ const { v4: uuidv4 } = require('uuid');
 
 const TABLE = process.env.DYNAMODB_TABLE_POLLS || 'chat_polls';
 
-const createPoll = async (groupId, messageId, question, options, isMultiple, createdBy) => {
+const createPoll = async (groupId, messageId, question, options, isMultiple, createdBy, autoCloseAt = null) => {
   const pollId = uuidv4();
   const now = new Date().toISOString();
 
@@ -25,6 +25,7 @@ const createPoll = async (groupId, messageId, question, options, isMultiple, cre
     createdBy,
     createdAt: now,
     closedAt: null,
+    autoCloseAt: autoCloseAt || null, // epoch ms — null means no deadline
   };
 
   await docClient.send(new PutCommand({ TableName: TABLE, Item: item }));
@@ -95,10 +96,28 @@ const updateOptionVoteCount = async (groupId, pollId, optionId, delta) => {
   return updatedOptions;
 };
 
+/**
+ * Return all polls that have autoCloseAt in the past and are not yet closed.
+ * Uses a Scan — acceptable since this runs infrequently and poll table is small.
+ */
+const { ScanCommand } = require('@aws-sdk/lib-dynamodb');
+const listDueAutoClose = async () => {
+  const now = Date.now();
+  const result = await docClient.send(
+    new ScanCommand({
+      TableName: TABLE,
+      FilterExpression: 'autoCloseAt <= :now AND attribute_not_exists(closedAt)',
+      ExpressionAttributeValues: { ':now': now },
+    })
+  );
+  return result.Items || [];
+};
+
 module.exports = {
   createPoll,
   getPoll,
   listPolls,
   closePoll,
   updateOptionVoteCount,
+  listDueAutoClose,
 };
