@@ -2,8 +2,11 @@ const chatService = require('../services/chatService');
 const messageModel = require('../models/messageModel');
 const conversationModel = require('../models/conversationModel');
 
-// Track active calls: callId → { conversationId, callType, callerId, callerRole, startedAt }
+// Track active 1-1 calls: callId → { conversationId, callType, callerId, callerRole, startedAt }
 const activeCalls = new Map();
+
+// Track active group calls: callId → { groupId, callType, callerId, callerName, participants: Set }
+const activeGroupCalls = new Map();
 
 const registerChatHandlers = (io) => {
   io.on('connection', (socket) => {
@@ -265,7 +268,136 @@ const registerChatHandlers = (io) => {
       });
     });
 
+    // ── Group Call Signaling ─────────────────────────────────────────────────
+
+    // Track active group calls: callId → { groupId, callType, callerId, callerName, participants: Set }
+    // (module-level map declared below)
+
+    socket.on('group_call_initiate', ({ groupId, callId, callType, callerName }) => {
+      try {
+        if (!activeGroupCalls.has(callId)) {
+          activeGroupCalls.set(callId, {
+            groupId,
+            callType: callType || 'video',
+            callerId: socket.userId,
+            callerName: callerName || socket.userId,
+            participants: new Set([socket.userId]),
+          });
+        }
+
+        // Add caller to group call room
+        socket.join(`gcall:${callId}`);
+
+        // Notify all other members in the group room
+        socket.to(`group:${groupId}`).emit('group_incoming_call', {
+          groupId,
+          callId,
+          callType: callType || 'video',
+          callerId: socket.userId,
+          callerName: callerName || socket.userId,
+        });
+
+        console.log(`[GCALL] ${socket.userId} initiated group call ${callId} in group ${groupId}`);
+      } catch (err) {
+        console.error('[GCALL] group_call_initiate error:', err.message);
+      }
+    });
+
+    socket.on('group_call_join', ({ groupId, callId, userName }) => {
+      try {
+        const meta = activeGroupCalls.get(callId);
+        if (!meta) return;
+
+        socket.join(`gcall:${callId}`);
+        meta.participants.add(socket.userId);
+
+        // Build list of existing participants (everyone except the joiner)
+        const existingParticipants = [];
+        meta.participants.forEach((uid) => {
+          if (uid !== socket.userId) {
+            existingParticipants.push({ userId: uid, userName: uid });
+          }
+        });
+
+        // Notify everyone else that this user joined
+        socket.to(`gcall:${callId}`).emit('group_call_participant_joined', {
+          groupId,
+          callId,
+          userId: socket.userId,
+          userName: userName || socket.userId,
+        });
+
+        // Tell the joiner about existing participants so they can create peer connections
+        socket.emit('group_call_participant_joined', {
+          groupId,
+          callId,
+          userId: socket.userId,
+          userName: userName || socket.userId,
+          existingParticipants,
+        });
+
+        console.log(`[GCALL] ${socket.userId} joined group call ${callId}`);
+      } catch (err) {
+        console.error('[GCALL] group_call_join error:', err.message);
+      }
+    });
+
+    socket.on('group_call_leave', ({ groupId, callId }) => {
+      try {
+        const meta = activeGroupCalls.get(callId);
+        if (meta) {
+          meta.participants.delete(socket.userId);
+          // If no participants left, clean up the call
+          if (meta.participants.size === 0) {
+            activeGroupCalls.delete(callId);
+          }
+        }
+
+        socket.leave(`gcall:${callId}`);
+        socket.to(`gcall:${callId}`).emit('group_call_participant_left', {
+          groupId,
+          callId,
+          userId: socket.userId,
+        });
+
+        console.log(`[GCALL] ${socket.userId} left group call ${callId}`);
+      } catch (err) {
+        console.error('[GCALL] group_call_leave error:', err.message);
+      }
+    });
+
+    socket.on('group_call_reject', ({ groupId, callId }) => {
+      // Just ignore — group calls don't have a "reject all" flow
+      // The call continues for others; this user simply doesn't join
+      console.log(`[GCALL] ${socket.userId} rejected group call ${callId}`);
+    });
+
+    // WebRTC signaling between two specific participants in a group call
+    socket.on('group_webrtc_signal', ({ groupId, callId, targetUserId, signal }) => {
+      // Forward signal only to the target user's personal room
+      io.to(`user:${targetUserId}`).emit('group_webrtc_signal', {
+        groupId,
+        callId,
+        fromUserId: socket.userId,
+        signal,
+      });
+    });
+
     socket.on('disconnect', () => {
+      // Clean up any group calls this user was in
+      activeGroupCalls.forEach((meta, callId) => {
+        if (meta.participants.has(socket.userId)) {
+          meta.participants.delete(socket.userId);
+          io.to(`gcall:${callId}`).emit('group_call_participant_left', {
+            groupId: meta.groupId,
+            callId,
+            userId: socket.userId,
+          });
+          if (meta.participants.size === 0) {
+            activeGroupCalls.delete(callId);
+          }
+        }
+      });
       console.log(`User disconnected: ${socket.userId}`);
     });
   });
