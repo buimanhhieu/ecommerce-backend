@@ -182,10 +182,25 @@ const setPinned = async (groupId, messageId, isPinned) => {
   return { messageId, isPinned };
 };
 
+const updateGroupMessageContent = async (groupId, messageId, content) => {
+  const msg = await getGroupMessageById(groupId, messageId);
+  if (!msg) return null;
+  await docClient.send(
+    new UpdateCommand({
+      TableName: TABLE,
+      Key: { PK: msg.PK, SK: msg.SK },
+      UpdateExpression: 'SET content = :c',
+      ExpressionAttributeValues: { ':c': content },
+    })
+  );
+  return { ...msg, content };
+};
+
 module.exports = {
   createGroupMessage,
   getGroupMessages,
   getGroupMessageById,
+  updateGroupMessageContent,
   recallGroupMessage,
   softDeleteGroupMessage,
   addGroupReaction,

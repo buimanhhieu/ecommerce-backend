@@ -7,7 +7,7 @@ const handleErr = (res, err) => {
 
 const createPoll = async (req, res) => {
   try {
-    const { question, options, isMultiple = false } = req.body;
+    const { question, options, isMultiple = false, autoCloseAt = null } = req.body;
     if (!question || !Array.isArray(options) || options.length < 2) {
       return res.status(400).json({ success: false, error: 'question và ít nhất 2 options là bắt buộc' });
     }
@@ -16,7 +16,8 @@ const createPoll = async (req, res) => {
       req.userId,
       question,
       options,
-      isMultiple
+      isMultiple,
+      autoCloseAt
     );
     res.status(201).json({ success: true, data: result });
   } catch (err) { handleErr(res, err); }
