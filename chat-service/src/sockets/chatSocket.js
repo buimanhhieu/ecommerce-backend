@@ -1,6 +1,8 @@
 const chatService = require('../services/chatService');
 const messageModel = require('../models/messageModel');
 const conversationModel = require('../models/conversationModel');
+const groupMessageService = require('../services/groupMessageService');
+const groupModel = require('../models/groupModel');
 
 // Track active 1-1 calls: callId → { conversationId, callType, callerId, callerRole, startedAt }
 const activeCalls = new Map();
@@ -273,14 +275,20 @@ const registerChatHandlers = (io) => {
     // Track active group calls: callId → { groupId, callType, callerId, callerName, participants: Set }
     // (module-level map declared below)
 
-    socket.on('group_call_initiate', ({ groupId, callId, callType, callerName }) => {
+    socket.on('group_call_initiate', async ({ groupId, callId, callType, callerName }) => {
       try {
+        // Fetch group name so we can use it in notifications
+        const group = await groupModel.getGroupById(groupId).catch(() => null);
+        const groupName = group?.name || groupId;
+
         if (!activeGroupCalls.has(callId)) {
           activeGroupCalls.set(callId, {
             groupId,
+            groupName,
             callType: callType || 'video',
             callerId: socket.userId,
             callerName: callerName || socket.userId,
+            startedAt: null,   // set when first other member joins
             participants: new Set([socket.userId]),
           });
         }
@@ -288,16 +296,17 @@ const registerChatHandlers = (io) => {
         // Add caller to group call room
         socket.join(`gcall:${callId}`);
 
-        // Notify all other members in the group room
+        // Notify all other members in the group room (include real group name)
         socket.to(`group:${groupId}`).emit('group_incoming_call', {
           groupId,
+          groupName,
           callId,
           callType: callType || 'video',
           callerId: socket.userId,
           callerName: callerName || socket.userId,
         });
 
-        console.log(`[GCALL] ${socket.userId} initiated group call ${callId} in group ${groupId}`);
+        console.log(`[GCALL] ${socket.userId} initiated group call ${callId} in group ${groupId} (${groupName})`);
       } catch (err) {
         console.error('[GCALL] group_call_initiate error:', err.message);
       }
@@ -310,6 +319,11 @@ const registerChatHandlers = (io) => {
 
         socket.join(`gcall:${callId}`);
         meta.participants.add(socket.userId);
+
+        // Mark startedAt when at least 2 people are in the call
+        if (!meta.startedAt && meta.participants.size >= 2) {
+          meta.startedAt = Date.now();
+        }
 
         // Build list of existing participants (everyone except the joiner)
         const existingParticipants = [];
@@ -342,14 +356,40 @@ const registerChatHandlers = (io) => {
       }
     });
 
-    socket.on('group_call_leave', ({ groupId, callId }) => {
+    socket.on('group_call_leave', async ({ groupId, callId }) => {
       try {
         const meta = activeGroupCalls.get(callId);
         if (meta) {
           meta.participants.delete(socket.userId);
-          // If no participants left, clean up the call
+
+          // If no participants left, end the call and save a CALL message
           if (meta.participants.size === 0) {
             activeGroupCalls.delete(callId);
+
+            const duration = meta.startedAt
+              ? Math.floor((Date.now() - meta.startedAt) / 1000)
+              : 0;
+            const status = duration > 0 ? 'ended' : 'missed';
+
+            const callContent = JSON.stringify({
+              callId,
+              callType: meta.callType,
+              status,
+              duration,
+              groupName: meta.groupName,
+            });
+
+            try {
+              const message = await groupMessageService.sendSystemGroupMessage({
+                groupId: meta.groupId,
+                senderId: meta.callerId,
+                type: 'CALL',
+                content: callContent,
+              });
+              io.to(`group:${meta.groupId}`).emit('new_group_message', { groupId: meta.groupId, message });
+            } catch (saveErr) {
+              console.error('[GCALL] failed to save call message:', saveErr.message);
+            }
           }
         }
 
@@ -385,16 +425,43 @@ const registerChatHandlers = (io) => {
 
     socket.on('disconnect', () => {
       // Clean up any group calls this user was in
-      activeGroupCalls.forEach((meta, callId) => {
-        if (meta.participants.has(socket.userId)) {
-          meta.participants.delete(socket.userId);
-          io.to(`gcall:${callId}`).emit('group_call_participant_left', {
-            groupId: meta.groupId,
+      activeGroupCalls.forEach(async (meta, callId) => {
+        if (!meta.participants.has(socket.userId)) return;
+
+        meta.participants.delete(socket.userId);
+        io.to(`gcall:${callId}`).emit('group_call_participant_left', {
+          groupId: meta.groupId,
+          callId,
+          userId: socket.userId,
+        });
+
+        if (meta.participants.size === 0) {
+          activeGroupCalls.delete(callId);
+
+          const duration = meta.startedAt
+            ? Math.floor((Date.now() - meta.startedAt) / 1000)
+            : 0;
+          const status = duration > 0 ? 'ended' : 'missed';
+
+          const callContent = JSON.stringify({
             callId,
-            userId: socket.userId,
+            callType: meta.callType,
+            status,
+            duration,
+            groupName: meta.groupName,
           });
-          if (meta.participants.size === 0) {
-            activeGroupCalls.delete(callId);
+
+          try {
+            const message = await groupMessageService.sendGroupMessage({
+              groupId: meta.groupId,
+              senderId: meta.callerId,
+              senderRole: 'USER',
+              type: 'CALL',
+              content: callContent,
+            });
+            io.to(`group:${meta.groupId}`).emit('new_group_message', { groupId: meta.groupId, message });
+          } catch (saveErr) {
+            console.error('[GCALL] failed to save call message on disconnect:', saveErr.message);
           }
         }
       });
