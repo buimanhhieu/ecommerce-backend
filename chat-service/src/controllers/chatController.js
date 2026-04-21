@@ -91,21 +91,29 @@ const sendMessage = async (req, res) => {
       const io = getIO();
       const conversationId = req.params.id;
 
-      // Push message to conversation room (clients already in the chat)
-      io.to(conversationId).emit("new_message", { message });
-
-      // Push notification to recipient's personal room
       const recipientId =
         req.userId === conversation.userId
           ? conversation.sellerId
           : conversation.userId;
 
-      io.to(`user:${recipientId}`).emit("new_notification", {
+      // The message payload includes conversationId so the frontend can route it correctly
+      const payload = { message: { ...message, conversationId } };
+
+      // 1. Push to conversation room (both users who have opened this chat)
+      io.to(conversationId).emit('new_message', payload);
+
+      // 2. Push to each participant's personal room so they receive it
+      //    even when they're viewing a different conversation or the chat list.
+      io.to(`user:${req.userId}`).emit('new_message', payload);
+      io.to(`user:${recipientId}`).emit('new_message', payload);
+
+      // 3. Push new_notification to recipient for unread badge
+      io.to(`user:${recipientId}`).emit('new_notification', {
         conversationId,
         fromUserId: req.userId,
         fromRole: req.userRole,
-        preview: typeof content === "string" ? content.substring(0, 50) : "",
-        type: type || "TEXT",
+        preview: typeof content === 'string' ? content.substring(0, 50) : '',
+        type: type || 'TEXT',
         timestamp: message.createdAt,
       });
     } catch (_) {
