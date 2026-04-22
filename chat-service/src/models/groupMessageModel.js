@@ -8,6 +8,53 @@ const TTL_DAYS = 30;
 
 const getTTL = () => Math.floor(Date.now() / 1000) + TTL_DAYS * 24 * 60 * 60;
 
+const encodeCursor = (cursor) => Buffer.from(JSON.stringify(cursor)).toString('base64');
+
+const decodeCursor = (cursor) => {
+  if (!cursor) return null;
+  try {
+    return JSON.parse(Buffer.from(cursor, 'base64').toString());
+  } catch (_) {
+    return null;
+  }
+};
+
+const queryShardMessages = async (groupId, shard, beforeSk = null) => {
+  const items = [];
+  let exclusiveStartKey;
+
+  while (true) {
+    const params = {
+      TableName: TABLE,
+      KeyConditionExpression: beforeSk
+        ? 'PK = :pk AND SK < :beforeSk'
+        : 'PK = :pk AND begins_with(SK, :prefix)',
+      ExpressionAttributeValues: beforeSk
+        ? {
+            ':pk': `GROUP#${groupId}#SHARD#${shard}`,
+            ':beforeSk': beforeSk,
+          }
+        : {
+            ':pk': `GROUP#${groupId}#SHARD#${shard}`,
+            ':prefix': 'MSG#',
+          },
+      ScanIndexForward: false,
+    };
+
+    if (exclusiveStartKey) {
+      params.ExclusiveStartKey = exclusiveStartKey;
+    }
+
+    const result = await docClient.send(new QueryCommand(params));
+    items.push(...(result.Items || []));
+
+    if (!result.LastEvaluatedKey) break;
+    exclusiveStartKey = result.LastEvaluatedKey;
+  }
+
+  return items;
+};
+
 /**
  * Create a message in a random shard to avoid hot partition.
  * PK = GROUP#groupId#SHARD#N  (N = timestamp % 10)
@@ -45,25 +92,15 @@ const createGroupMessage = async ({ groupId, senderId, senderRole = 'USER', type
 /**
  * Query all 10 shards in parallel, merge, sort DESC, apply filters, paginate.
  */
-const getGroupMessages = async (groupId, userId, limit = 30, _lastKey = null, clearedAt = 0) => {
+const getGroupMessages = async (groupId, userId, limit = 30, lastKey = null, clearedAt = 0) => {
+  const cursor = decodeCursor(lastKey);
+  const beforeSk = cursor?.beforeSk || null;
+
   const shardQueries = Array.from({ length: NUM_SHARDS }, (_, i) =>
-    docClient.send(
-      new QueryCommand({
-        TableName: TABLE,
-        KeyConditionExpression: 'PK = :pk AND begins_with(SK, :prefix)',
-        ExpressionAttributeValues: {
-          ':pk': `GROUP#${groupId}#SHARD#${i}`,
-          ':prefix': 'MSG#',
-        },
-        ScanIndexForward: false,
-        // Fetch more per shard so that after merge we have enough
-        Limit: limit * 2,
-      })
-    )
+    queryShardMessages(groupId, i, beforeSk)
   );
 
-  const results = await Promise.all(shardQueries);
-  const allItems = results.flatMap((r) => r.Items || []);
+  const allItems = (await Promise.all(shardQueries)).flat();
 
   // Sort DESC by SK (MSG#timestamp#id)
   allItems.sort((a, b) => b.SK.localeCompare(a.SK));
@@ -79,10 +116,14 @@ const getGroupMessages = async (groupId, userId, limit = 30, _lastKey = null, cl
     return true;
   });
 
-  // Apply limit and reverse to chronological order for display
-  const page = filtered.slice(0, limit).reverse();
+  const pageItems = filtered.slice(0, limit);
+  const page = pageItems.reverse();
+  const hasMore = filtered.length > limit;
+  const nextKey = hasMore && pageItems.length > 0
+    ? encodeCursor({ beforeSk: pageItems[pageItems.length - 1].SK })
+    : null;
 
-  return { messages: page, nextKey: null };
+  return { messages: page, nextKey };
 };
 
 /**
