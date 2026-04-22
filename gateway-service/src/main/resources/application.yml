@@ -98,6 +98,16 @@ spring:
           filters:
             - RewritePath=/api/chat(?<segment>/?.*), /chat$\{segment}
 
+        - id: chat-websocket
+          uri: http://${CHAT_SERVICE_URL:chat-service:8088}
+          predicates:
+            - Path=/socket.io/**
+
+        - id: notification-websocket
+          uri: http://${NOTIFICATION_SERVICE_URL:notification-service:8087}
+          predicates:
+            - Path=/ws/**
+
 # Logging Configuration
 logging:
   level:
