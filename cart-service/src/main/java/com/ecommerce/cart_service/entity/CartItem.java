@@ -16,6 +16,8 @@ public class CartItem {
 
     private String productId;
     private String variantId;
+    private String name;
+    private String image;
 
     private Integer quantity;
     private Double price;

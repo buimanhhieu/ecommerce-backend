@@ -66,8 +66,8 @@ public class AuthServiceImpl implements AuthService {
         userProfileRepository.save(profile);
 
         // Generate 6-digit verification code
-        String code = String.format("%06d", new java.util.Random().nextInt(999999));
-        
+        String code = String.format("%06d", new java.security.SecureRandom().nextInt(1000000));
+
         // Save to Redis with 15 minutes expiration
         redisTemplate.opsForValue().set(
                 "verify-email:" + savedUser.getEmail(), 
@@ -220,7 +220,7 @@ public class AuthServiceImpl implements AuthService {
             throw new RuntimeException("EMAIL_ALREADY_VERIFIED");
         }
 
-        String code = String.format("%06d", new java.util.Random().nextInt(999999));
+        String code = String.format("%06d", new java.security.SecureRandom().nextInt(1000000));
         redisTemplate.opsForValue().set("verify-email:" + email, code, 15, TimeUnit.MINUTES);
         emailService.sendVerificationEmail(email, code);
         log.info("Resent verification email to {}", email);
@@ -234,7 +234,7 @@ public class AuthServiceImpl implements AuthService {
             return;
         }
 
-        String otp = String.format("%06d", new java.util.Random().nextInt(999999));
+        String otp = String.format("%06d", new java.security.SecureRandom().nextInt(1000000));
         redisTemplate.opsForValue().set("forgot-pwd:" + email, otp, 10, TimeUnit.MINUTES);
         emailService.sendPasswordResetEmail(email, otp);
         log.info("Password reset OTP sent to {}", email);

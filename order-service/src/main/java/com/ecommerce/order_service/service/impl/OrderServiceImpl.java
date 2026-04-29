@@ -107,10 +107,15 @@ public class OrderServiceImpl implements OrderService {
                 .postalCode(request.getShippingAddress().getPostalCode())
                 .build();
 
+        // Tính totalPrice từ items, không tin tưởng giá trị từ client
+        double totalPrice = request.getItems().stream()
+                .mapToDouble(item -> item.getPrice() * item.getQuantity())
+                .sum();
+
         // Create Order — userId lấy từ JWT header, không phải từ request body
         Order order = Order.builder()
                 .userId(userId)
-                .totalPrice(request.getTotalPrice())
+                .totalPrice(totalPrice)
                 .status("PENDING")
                 .shippingAddress(shippingAddress)
                 .build();

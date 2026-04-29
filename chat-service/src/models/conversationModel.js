@@ -167,9 +167,14 @@ const resetUnread = async (conversation, role) => {
 };
 
 const deleteConversation = async (conversationId, userId) => {
-  const conv = await scanConversationById(conversationId);
+  let conv = await getUserConversationRecord(userId, conversationId);
+  if (!conv) {
+    conv = await scanConversationById(conversationId);
+    if (!conv) return;
+    if (conv.userId !== userId && conv.sellerId !== userId) return;
+  }
+
   if (!conv) return;
-  const { UpdateCommand } = require("@aws-sdk/lib-dynamodb");
 
   const currentDeletedBy = conv.deletedBy || [];
   if (!currentDeletedBy.includes(userId)) {

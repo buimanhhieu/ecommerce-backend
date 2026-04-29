@@ -42,8 +42,11 @@ public class CartServiceImpl implements CartService {
                                 .id(i.getId())
                                 .productId(i.getProductId())
                                 .variantId(i.getVariantId())
+                                .name(i.getName())
+                                .image(i.getImage())
                                 .quantity(i.getQuantity())
                                 .price(i.getPrice())
+                                .subtotal(i.getPrice() * i.getQuantity())
                                 .build()
                 ).toList();
 
@@ -80,6 +83,8 @@ public class CartServiceImpl implements CartService {
                     .cart(cart)
                     .productId(request.getProductId())
                     .variantId(request.getVariantId())
+                    .name(request.getName())
+                    .image(request.getImage())
                     .quantity(request.getQuantity())
                     .price(request.getPrice())
                     .createdAt(LocalDateTime.now())

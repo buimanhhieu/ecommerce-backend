@@ -1,6 +1,7 @@
 const chatService = require('../services/chatService');
 const messageModel = require('../models/messageModel');
 const conversationModel = require('../models/conversationModel');
+const groupMemberModel = require('../models/groupMemberModel');
 const groupMessageService = require('../services/groupMessageService');
 const groupModel = require('../models/groupModel');
 
@@ -10,12 +11,31 @@ const activeCalls = new Map();
 // Track active group calls: callId → { groupId, callType, callerId, callerName, participants: Set }
 const activeGroupCalls = new Map();
 
+// Presence: userId -> number of active sockets/tabs
+const onlineUserCounts = new Map();
+
 const registerChatHandlers = (io) => {
   io.on('connection', (socket) => {
     console.log(`User connected: ${socket.userId} (${socket.userRole})`);
 
     // Join personal notification room so user receives notifications from any conversation
     socket.join(`user:${socket.userId}`);
+
+    const currentConnectionCount = onlineUserCounts.get(socket.userId) || 0;
+    onlineUserCounts.set(socket.userId, currentConnectionCount + 1);
+    if (currentConnectionCount === 0) {
+      io.emit('presence_update', { userId: socket.userId, isOnline: true });
+    }
+
+    socket.on('presence_query', ({ userIds = [] } = {}) => {
+      const presence = {};
+      userIds
+        .filter((userId) => typeof userId === 'string' && userId.trim())
+        .forEach((userId) => {
+          presence[userId] = (onlineUserCounts.get(userId) || 0) > 0;
+        });
+      socket.emit('presence_snapshot', { presence });
+    });
 
     socket.on('join_conversation', ({ conversationId }) => {
       socket.join(conversationId);
@@ -318,15 +338,26 @@ const registerChatHandlers = (io) => {
         // Add caller to group call room
         socket.join(`gcall:${callId}`);
 
-        // Notify all other members in the group room (include real group name)
-        socket.to(`group:${groupId}`).emit('group_incoming_call', {
+        const payload = {
           groupId,
           groupName,
           callId,
           callType: callType || 'video',
           callerId: socket.userId,
           callerName: callerName || socket.userId,
-        });
+        };
+
+        // Notify members currently viewing this group
+        socket.to(`group:${groupId}`).emit('group_incoming_call', payload);
+
+        // Also notify every other member via their personal room so they can
+        // receive the ringing UI even when they haven't opened this group yet.
+        const members = await groupMemberModel.listMembers(groupId).catch(() => []);
+        members
+          .filter((member) => member.userId && member.userId !== socket.userId)
+          .forEach((member) => {
+            io.to(`user:${member.userId}`).emit('group_incoming_call', payload);
+          });
 
         console.log(`[GCALL] ${socket.userId} initiated group call ${callId} in group ${groupId} (${groupName})`);
       } catch (err) {
@@ -448,6 +479,14 @@ const registerChatHandlers = (io) => {
     });
 
     socket.on('disconnect', () => {
+      const currentCount = onlineUserCounts.get(socket.userId) || 0;
+      if (currentCount <= 1) {
+        onlineUserCounts.delete(socket.userId);
+        io.emit('presence_update', { userId: socket.userId, isOnline: false });
+      } else {
+        onlineUserCounts.set(socket.userId, currentCount - 1);
+      }
+
       // Clean up any group calls this user was in
       activeGroupCalls.forEach(async (meta, callId) => {
         if (!meta.participants.has(socket.userId)) return; // Map.has works same as Set.has

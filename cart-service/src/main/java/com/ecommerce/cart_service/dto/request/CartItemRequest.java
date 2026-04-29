@@ -17,4 +17,7 @@ public class CartItemRequest {
 
     @NotNull
     private Double price;
+
+    private String name;
+    private String image;
 }
