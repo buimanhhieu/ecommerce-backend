@@ -8,8 +8,8 @@ import java.math.BigDecimal;
 @Builder
 public class VariantResponse {
     private String id;
-    private String name;
-    private BigDecimal price;
+    private String color;   // maps từ ProductVariant.name
+    private String size;    // null — backend chưa tách riêng color/size
+    private BigDecimal additionalPrice; // = variant.price - product.price
     private Integer stock;
-    private String sku;
 }

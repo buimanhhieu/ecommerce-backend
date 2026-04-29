@@ -3,6 +3,7 @@ package com.ecommerce.product.service.impl;
 import com.ecommerce.product.dto.request.ProductCreateRequest;
 import com.ecommerce.product.dto.request.ProductUpdateRequest;
 import com.ecommerce.product.dto.response.ProductResponse;
+import com.ecommerce.product.dto.response.VariantResponse;
 import com.ecommerce.product.entity.Category;
 import com.ecommerce.product.entity.Product;
 import com.ecommerce.product.entity.ProductImage;
@@ -128,6 +129,7 @@ public class ProductServiceImpl implements ProductService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public ProductResponse getProductById(String productId) {
         Product product = productRepository.findById(productId)
                 .orElseThrow(() -> new RuntimeException("Sản phẩm không tìm thấy!"));
@@ -135,6 +137,7 @@ public class ProductServiceImpl implements ProductService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Page<ProductResponse> filterAndSearchProducts(String keyword, String categoryId, String sellerId, Double minPrice, Double maxPrice, Pageable pageable) {
         log.info("Tìm kiếm sản phẩm với keyword: {}, categoryId: {}, sellerId: {}, price: {} - {}", keyword, categoryId, sellerId, minPrice, maxPrice);
 
@@ -177,13 +180,26 @@ public class ProductServiceImpl implements ProductService {
                 product.getImages().stream().map(ProductImage::getImageUrl).collect(Collectors.toList()) :
                 new ArrayList<>();
 
+        List<VariantResponse> variants = product.getVariants() != null ?
+                product.getVariants().stream().map(v -> VariantResponse.builder()
+                        .id(v.getId())
+                        .color(v.getName())
+                        .size(null)
+                        .additionalPrice(v.getPrice().subtract(product.getPrice()))
+                        .stock(v.getStock())
+                        .build()
+                ).collect(Collectors.toList()) :
+                new ArrayList<>();
+
         return ProductResponse.builder()
                 .id(product.getId())
                 .name(product.getName())
                 .description(product.getDescription())
                 .price(product.getPrice())
                 .stock(product.getStock())
+                .categoryId(product.getCategory() != null ? product.getCategory().getId() : null)
                 .categoryName(product.getCategory() != null ? product.getCategory().getName() : "Không xác định")
+                .variants(variants)
                 .ratingAvg(product.getRatingAvg())
                 .ratingCount(product.getRatingCount())
                 .discountPercent(product.getDiscountPercent())

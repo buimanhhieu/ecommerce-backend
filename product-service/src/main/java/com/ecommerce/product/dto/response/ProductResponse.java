@@ -21,7 +21,9 @@ public class ProductResponse {
     private String description;
     private BigDecimal price;
     private Integer stock;
+    private String categoryId;
     private String categoryName;
+    private List<VariantResponse> variants;
     private BigDecimal ratingAvg;
     private Integer ratingCount;
     private Integer discountPercent;
