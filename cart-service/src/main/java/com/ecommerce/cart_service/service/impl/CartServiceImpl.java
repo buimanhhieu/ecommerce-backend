@@ -54,11 +54,15 @@ public class CartServiceImpl implements CartService {
         Double totalPrice = items.stream()
                 .mapToDouble(item -> item.getPrice() * item.getQuantity())
                 .sum();
+        Integer totalQuantity = items.stream()
+                .mapToInt(CartItemResponse::getQuantity)
+                .sum();
 
         return CartResponse.builder()
                 .id(cart.getId())
                 .userId(cart.getUserId())
                 .items(items)
+                .totalQuantity(totalQuantity)
                 .totalPrice(totalPrice)
                 .build();
     }
