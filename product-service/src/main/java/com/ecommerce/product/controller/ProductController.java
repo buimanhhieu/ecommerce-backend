@@ -9,6 +9,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -97,10 +98,17 @@ public class ProductController {
             @RequestParam(value = "sellerId", required = false) String sellerId,
             @RequestParam(value = "minPrice", required = false) Double minPrice,
             @RequestParam(value = "maxPrice", required = false) Double maxPrice,
+            @RequestParam(value = "sort", required = false) String sort,
             @RequestParam(value = "page", defaultValue = "0") int page,
             @RequestParam(value = "size", defaultValue = "20") int size) {
 
-        Pageable pageable = PageRequest.of(page, size);
+        Sort springSort = switch (sort != null ? sort : "") {
+            case "price_asc"  -> Sort.by(Sort.Direction.ASC,  "price");
+            case "price_desc" -> Sort.by(Sort.Direction.DESC, "price");
+            case "newest"     -> Sort.by(Sort.Direction.DESC, "createdAt");
+            default           -> Sort.unsorted();
+        };
+        Pageable pageable = PageRequest.of(page, size, springSort);
 
         Page<ProductResponse> products = productService.filterAndSearchProducts(keyword, categoryId, sellerId, minPrice, maxPrice, pageable);
         return ResponseEntity.ok(products);

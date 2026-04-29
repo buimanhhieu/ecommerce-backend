@@ -1,6 +1,7 @@
 package com.ecommerce.cart_service.controller;
 
 import com.ecommerce.cart_service.dto.request.CartItemRequest;
+import com.ecommerce.cart_service.dto.request.MergeCartRequest;
 import com.ecommerce.cart_service.dto.response.ApiResponse;
 import com.ecommerce.cart_service.service.CartService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -89,6 +90,24 @@ public class CartController {
         return ApiResponse.builder()
                 .success(true)
                 .message("Cart cleared")
+                .build();
+    }
+
+    @PostMapping("/merge")
+    public ApiResponse<?> mergeCart(HttpServletRequest request,
+                                    @RequestBody MergeCartRequest req) {
+        String userId = getUserId(request);
+        if (userId == null || userId.isEmpty()) {
+            return ApiResponse.builder()
+                    .success(false)
+                    .error("MISSING_USER_ID")
+                    .message("X-User-Id header is required")
+                    .build();
+        }
+        cartService.mergeCart(userId, req);
+        return ApiResponse.builder()
+                .success(true)
+                .message("Cart merged")
                 .build();
     }
 }

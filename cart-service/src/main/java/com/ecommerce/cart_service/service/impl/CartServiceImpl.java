@@ -1,6 +1,7 @@
 package com.ecommerce.cart_service.service.impl;
 
 import com.ecommerce.cart_service.dto.request.CartItemRequest;
+import com.ecommerce.cart_service.dto.request.MergeCartRequest;
 import com.ecommerce.cart_service.dto.response.CartItemResponse;
 import com.ecommerce.cart_service.dto.response.CartResponse;
 import com.ecommerce.cart_service.entity.Cart;
@@ -135,5 +136,38 @@ public class CartServiceImpl implements CartService {
                 .orElseThrow(() -> new CartNotFoundException("Cart not found"));
 
         cartItemRepository.deleteByCartId(cart.getId());
+    }
+
+    @Override
+    public void mergeCart(String userId, MergeCartRequest request) {
+        if (request.getItems() == null || request.getItems().isEmpty()) return;
+
+        Cart cart = getOrCreateCart(userId);
+
+        for (MergeCartRequest.MergeCartItemRequest incoming : request.getItems()) {
+            var existing = cartItemRepository.findByCartIdAndProductIdAndVariantId(
+                    cart.getId(),
+                    incoming.getProductId(),
+                    incoming.getVariantId()
+            );
+
+            if (existing.isPresent()) {
+                CartItem item = existing.get();
+                item.setQuantity(item.getQuantity() + incoming.getQuantity());
+                cartItemRepository.save(item);
+            } else {
+                CartItem item = CartItem.builder()
+                        .cart(cart)
+                        .productId(incoming.getProductId())
+                        .variantId(incoming.getVariantId())
+                        .name(incoming.getName())
+                        .image(incoming.getImage())
+                        .quantity(incoming.getQuantity())
+                        .price(incoming.getPrice())
+                        .createdAt(LocalDateTime.now())
+                        .build();
+                cartItemRepository.save(item);
+            }
+        }
     }
 }
