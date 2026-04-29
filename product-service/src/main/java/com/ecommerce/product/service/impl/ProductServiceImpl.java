@@ -15,6 +15,9 @@ import com.ecommerce.product.service.ImageUploadService;
 import com.ecommerce.product.service.ProductService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.cache.annotation.Caching;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -42,6 +45,10 @@ public class ProductServiceImpl implements ProductService {
 
     @Override
     @Transactional
+    @Caching(evict = {
+            @CacheEvict(value = "products", allEntries = true),
+            @CacheEvict(value = "categories", allEntries = true)
+    })
     public ProductResponse createProduct(ProductCreateRequest request, String sellerId) {
         log.info("Bắt đầu tạo sản phẩm mới từ Seller: {}", sellerId);
 
@@ -84,6 +91,10 @@ public class ProductServiceImpl implements ProductService {
 
     @Override
     @Transactional
+    @Caching(evict = {
+            @CacheEvict(value = "product", key = "#productId"),
+            @CacheEvict(value = "products", allEntries = true)
+    })
     public List<String> uploadProductImages(String productId, List<MultipartFile> files, String sellerId) {
         // 1. Kiểm tra SP có thật không và có phải của chính Seller này không?
         Product product = productRepository.findById(productId)
@@ -130,6 +141,7 @@ public class ProductServiceImpl implements ProductService {
 
     @Override
     @Transactional(readOnly = true)
+    @Cacheable(value = "product", key = "#productId")
     public ProductResponse getProductById(String productId) {
         Product product = productRepository.findById(productId)
                 .orElseThrow(() -> new RuntimeException("Sản phẩm không tìm thấy!"));
@@ -138,6 +150,7 @@ public class ProductServiceImpl implements ProductService {
 
     @Override
     @Transactional(readOnly = true)
+    @Cacheable(value = "products", key = "{#keyword, #categoryId, #sellerId, #minPrice, #maxPrice, #pageable.pageNumber, #pageable.pageSize, #pageable.sort}")
     public Page<ProductResponse> filterAndSearchProducts(String keyword, String categoryId, String sellerId, Double minPrice, Double maxPrice, Pageable pageable) {
         log.info("Tìm kiếm sản phẩm với keyword: {}, categoryId: {}, sellerId: {}, price: {} - {}", keyword, categoryId, sellerId, minPrice, maxPrice);
 
@@ -160,6 +173,10 @@ public class ProductServiceImpl implements ProductService {
 
     @Override
     @Transactional
+    @Caching(evict = {
+            @CacheEvict(value = "product", key = "#productId"),
+            @CacheEvict(value = "products", allEntries = true)
+    })
     public void deleteProduct(String productId, String sellerId) {
         Product product = productRepository.findById(productId)
                 .orElseThrow(() -> new RuntimeException("Sản phẩm không tồn tại!"));
@@ -213,6 +230,10 @@ public class ProductServiceImpl implements ProductService {
 
     @Override
     @Transactional
+    @Caching(evict = {
+            @CacheEvict(value = "product", key = "#productId"),
+            @CacheEvict(value = "products", allEntries = true)
+    })
     public ProductResponse updateProduct(String productId, ProductUpdateRequest request, String sellerId) {
         Product product = productRepository.findById(productId)
                 .orElseThrow(() -> new RuntimeException("Sản phẩm không tìm thấy!"));

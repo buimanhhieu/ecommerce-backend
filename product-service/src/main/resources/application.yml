@@ -12,6 +12,12 @@ spring:
     hibernate:
       ddl-auto: update
     show-sql: false
+  cache:
+    type: redis
+  data:
+    redis:
+      host: ${REDIS_HOST:redis}
+      port: ${REDIS_PORT:6379}
   kafka:
     bootstrap-servers: ${KAFKA_SERVER:kafka:29092}
     producer:
