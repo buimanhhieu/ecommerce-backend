@@ -29,11 +29,13 @@ public class AIChatService {
     private final HistoryService historyService;
     private final PromptBuilderService promptBuilderService;
     private final ToolExecutionService toolExecutionService;
+    private final RagService ragService;
     private final AIProperties aiProperties;
     private final StringRedisTemplate redisTemplate;
     private final ObjectMapper objectMapper;
 
     private static final String FALLBACK_REPLY = "Xin lỗi, tôi đang gặp sự cố kỹ thuật. Vui lòng thử lại sau.";
+    private static final String RATE_LIMIT_REPLY = "AI đang bận xử lý nhiều yêu cầu, vui lòng thử lại sau 1 phút.";
 
     public ChatResponse chat(ChatRequest request, String userId, String role) {
         if (!aiProperties.isEnabled()) {
@@ -55,7 +57,7 @@ public class AIChatService {
 
         String convId = resolveConversationId(request.getConversationId(), userId);
         List<GeminiContent> contents = buildInitialContents(request.getMessage(), convId);
-        SystemInstruction sysInst = buildSystemInstruction(role);
+        SystemInstruction sysInst = buildSystemInstruction(role, request.getMessage());
         List<GeminiTool> tools = buildTools(role);
 
         List<String> toolsUsed = new ArrayList<>();
@@ -73,7 +75,11 @@ public class AIChatService {
                     .build();
 
             GeminiResponse resp = geminiClient.generateContent(geminiReq);
-            if (resp == null || resp.getCandidates() == null || resp.getCandidates().isEmpty()) {
+            if (resp == null) {
+                finalReply = RATE_LIMIT_REPLY;
+                break;
+            }
+            if (resp.getCandidates() == null || resp.getCandidates().isEmpty()) {
                 finalReply = FALLBACK_REPLY;
                 break;
             }
@@ -135,7 +141,7 @@ public class AIChatService {
 
         String convId = resolveConversationId(request.getConversationId(), userId);
         List<GeminiContent> contents = buildInitialContents(request.getMessage(), convId);
-        SystemInstruction sysInst = buildSystemInstruction(role);
+        SystemInstruction sysInst = buildSystemInstruction(role, request.getMessage());
         List<GeminiTool> tools = buildTools(role);
 
         // Resolve all tool calls synchronously before streaming
@@ -240,11 +246,14 @@ public class AIChatService {
         return contents;
     }
 
-    private SystemInstruction buildSystemInstruction(String role) {
+    private SystemInstruction buildSystemInstruction(String role, String userMessage) {
+        String basePrompt = promptBuilderService.buildSystemPrompt(role);
+        String ragContext = ragService.findRelevantContext(userMessage);
+        String fullPrompt = ragContext.isBlank()
+                ? basePrompt
+                : basePrompt + "\n\n--- Thông tin tham khảo từ ZORA ---\n" + ragContext + "\n--- Hết thông tin tham khảo ---";
         return SystemInstruction.builder()
-                .parts(List.of(GeminiPart.builder()
-                        .text(promptBuilderService.buildSystemPrompt(role))
-                        .build()))
+                .parts(List.of(GeminiPart.builder().text(fullPrompt).build()))
                 .build();
     }
 

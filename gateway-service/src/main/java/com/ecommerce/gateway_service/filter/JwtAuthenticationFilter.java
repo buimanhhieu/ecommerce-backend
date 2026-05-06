@@ -26,8 +26,9 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
         boolean isAuth = path.startsWith("/api/auth");
         boolean isPublicProduct = path.startsWith("/api/products") && method.equals("GET");
         boolean isWebsocket = path.startsWith("/socket.io") || path.startsWith("/ws");
+        boolean isHealthCheck = path.equals("/api/ai/health");
 
-        if (isAuth || isPublicProduct || isWebsocket) {
+        if (isAuth || isPublicProduct || isWebsocket || isHealthCheck) {
             return chain.filter(exchange);
         }
 

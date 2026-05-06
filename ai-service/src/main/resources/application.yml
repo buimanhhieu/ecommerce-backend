@@ -34,7 +34,7 @@ services:
 ai:
   gemini:
     api-key: ${GEMINI_API_KEY:}
-    model: ${GEMINI_MODEL:gemini-2.0-flash}
+    model: ${GEMINI_MODEL:gemini-2.0-flash-lite}
     base-url: https://generativelanguage.googleapis.com/v1beta
     timeout-seconds: 30
   # Kill switches
@@ -54,10 +54,22 @@ resilience4j:
         failureRateThreshold: 50
         waitDurationInOpenState: 30s
         permittedNumberOfCallsInHalfOpenState: 2
+        # 429 is a rate limit, not a service failure — don't open circuit
+        ignoreExceptions:
+          - org.springframework.web.reactive.function.client.WebClientResponseException$TooManyRequests
       internalService:
         slidingWindowSize: 5
         failureRateThreshold: 60
         waitDurationInOpenState: 10s
+  retry:
+    instances:
+      gemini:
+        maxAttempts: 3
+        waitDuration: 5s
+        enableExponentialBackoff: true
+        exponentialBackoffMultiplier: 2
+        retryExceptions:
+          - org.springframework.web.reactive.function.client.WebClientResponseException$TooManyRequests
 
 logging:
   level:

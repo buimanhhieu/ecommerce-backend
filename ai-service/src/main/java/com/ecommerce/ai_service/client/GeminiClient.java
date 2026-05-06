@@ -5,10 +5,12 @@ import com.ecommerce.ai_service.dto.gemini.GeminiChatRequest;
 import com.ecommerce.ai_service.dto.gemini.GeminiResponse;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
+import io.github.resilience4j.retry.annotation.Retry;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
 import reactor.core.publisher.Flux;
 
 import java.time.Duration;
@@ -22,6 +24,9 @@ public class GeminiClient {
     private final AIProperties aiProperties;
     private final ObjectMapper objectMapper;
 
+    // Retry handles 429 with exponential backoff (5s → 10s → 20s)
+    // CircuitBreaker handles true failures (timeout, 5xx) — 429 is ignored via config
+    @Retry(name = "gemini", fallbackMethod = "generateFallback")
     @CircuitBreaker(name = "gemini", fallbackMethod = "generateFallback")
     public GeminiResponse generateContent(GeminiChatRequest request) {
         String model = aiProperties.getGemini().getModel();
@@ -38,8 +43,12 @@ public class GeminiClient {
     }
 
     public GeminiResponse generateFallback(GeminiChatRequest request, Throwable t) {
-        log.error("[AI_CHAT] Gemini circuit open or timeout: {}", t.getMessage());
-        return null; // Caller checks for null and returns friendly message
+        if (t instanceof WebClientResponseException e && e.getStatusCode().value() == 429) {
+            log.warn("[AI_CHAT] Gemini rate limited (429) — all retries exhausted");
+        } else {
+            log.error("[AI_CHAT] Gemini unavailable: {}", t.getMessage());
+        }
+        return null;
     }
 
     // Streaming — returns Flux of text tokens parsed from SSE chunks
