@@ -30,6 +30,20 @@ services:
   cart-url: http://${CART_SERVICE_URL:cart-service:8084}
   product-url: http://${PRODUCT_SERVICE_URL:product-service:8083}
 
+resilience4j:
+  circuitbreaker:
+    instances:
+      productService:
+        slidingWindowSize: 10
+        failureRateThreshold: 50
+        waitDurationInOpenState: 10s
+        permittedNumberOfCallsInHalfOpenState: 3
+      cartService:
+        slidingWindowSize: 5
+        failureRateThreshold: 60
+        waitDurationInOpenState: 10s
+        permittedNumberOfCallsInHalfOpenState: 2
+
 logging:
   level:
     org.springframework: INFO
