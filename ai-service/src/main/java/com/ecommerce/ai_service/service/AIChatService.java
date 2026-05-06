@@ -1,35 +1,39 @@
 package com.ecommerce.ai_service.service;
 
-import com.ecommerce.ai_service.client.GeminiClient;
 import com.ecommerce.ai_service.config.AIProperties;
-import com.ecommerce.ai_service.dto.gemini.*;
 import com.ecommerce.ai_service.dto.request.ChatRequest;
 import com.ecommerce.ai_service.dto.response.ChatResponse;
-import com.ecommerce.ai_service.dto.tool.ToolResult;
 import com.ecommerce.ai_service.exception.DailyLimitExceededException;
+import com.ecommerce.ai_service.service.tool.SellerChatTools;
+import com.ecommerce.ai_service.service.tool.UserChatTools;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.messages.Message;
+import org.springframework.ai.document.Document;
+import org.springframework.ai.vectorstore.SearchRequest;
+import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
 
 import java.time.Duration;
 import java.time.LocalDate;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 @Service
-@RequiredArgsConstructor
 @Slf4j
 public class AIChatService {
 
-    private final GeminiClient geminiClient;
+    private final ChatClient chatClient;
+    private final VectorStore vectorStore;
     private final HistoryService historyService;
     private final PromptBuilderService promptBuilderService;
-    private final ToolExecutionService toolExecutionService;
-    private final RagService ragService;
+    private final UserChatTools userChatTools;
+    private final SellerChatTools sellerChatTools;
     private final AIProperties aiProperties;
     private final StringRedisTemplate redisTemplate;
     private final ObjectMapper objectMapper;
@@ -37,173 +41,106 @@ public class AIChatService {
     private static final String FALLBACK_REPLY = "Xin lỗi, tôi đang gặp sự cố kỹ thuật. Vui lòng thử lại sau.";
     private static final String RATE_LIMIT_REPLY = "AI đang bận xử lý nhiều yêu cầu, vui lòng thử lại sau 1 phút.";
 
+    public AIChatService(ChatClient.Builder chatClientBuilder,
+                         VectorStore vectorStore,
+                         HistoryService historyService,
+                         PromptBuilderService promptBuilderService,
+                         UserChatTools userChatTools,
+                         SellerChatTools sellerChatTools,
+                         AIProperties aiProperties,
+                         StringRedisTemplate redisTemplate,
+                         ObjectMapper objectMapper) {
+        this.chatClient = chatClientBuilder.build();
+        this.vectorStore = vectorStore;
+        this.historyService = historyService;
+        this.promptBuilderService = promptBuilderService;
+        this.userChatTools = userChatTools;
+        this.sellerChatTools = sellerChatTools;
+        this.aiProperties = aiProperties;
+        this.redisTemplate = redisTemplate;
+        this.objectMapper = objectMapper;
+    }
+
     public ChatResponse chat(ChatRequest request, String userId, String role) {
         if (!aiProperties.isEnabled()) {
-            return ChatResponse.builder()
-                    .conversationId(request.getConversationId())
-                    .reply("AI chat hiện không khả dụng.")
-                    .build();
+            return ChatResponse.builder().reply("AI chat hiện không khả dụng.").build();
         }
 
-        // Idempotency: return cached response if same requestId was already processed
         ChatResponse cached = getCachedResponse(request.getRequestId());
         if (cached != null) {
             log.info("[AI_CHAT] Returning cached response for requestId={}", request.getRequestId());
             return cached;
         }
 
-        // Daily limit per user
         checkDailyLimit(userId);
 
         String convId = resolveConversationId(request.getConversationId(), userId);
-        List<GeminiContent> contents = buildInitialContents(request.getMessage(), convId);
-        SystemInstruction sysInst = buildSystemInstruction(role, request.getMessage());
-        List<GeminiTool> tools = buildTools(role);
+        List<Message> history = loadHistory(convId);
+        String systemPrompt = buildSystemPrompt(role, request.getMessage());
+        Object tools = resolveTools(role);
 
-        List<String> toolsUsed = new ArrayList<>();
-        Map<String, Object> richData = null;
-        String finalReply = null;
+        try {
+            String reply = chatClient.prompt()
+                    .system(systemPrompt)
+                    .messages(history)
+                    .user(request.getMessage())
+                    .tools(tools)
+                    .toolContext(Map.of("userId", userId, "role", role))
+                    .call()
+                    .content();
 
-        int maxCalls = aiProperties.isToolCallEnabled() ? aiProperties.getMaxToolCalls() : 0;
+            if (reply == null) reply = FALLBACK_REPLY;
 
-        for (int i = 0; i <= maxCalls; i++) {
-            boolean isLastIteration = (i == maxCalls);
-            GeminiChatRequest geminiReq = GeminiChatRequest.builder()
-                    .systemInstruction(sysInst)
-                    .contents(contents)
-                    .tools(isLastIteration ? null : tools) // no tools on final forced call
+            historyService.saveAsync(convId, userId, role, request.getMessage(), reply, null);
+
+            ChatResponse response = ChatResponse.builder()
+                    .conversationId(convId)
+                    .reply(reply)
                     .build();
 
-            GeminiResponse resp = geminiClient.generateContent(geminiReq);
-            if (resp == null) {
-                finalReply = RATE_LIMIT_REPLY;
-                break;
-            }
-            if (resp.getCandidates() == null || resp.getCandidates().isEmpty()) {
-                finalReply = FALLBACK_REPLY;
-                break;
-            }
+            cacheResponse(request.getRequestId(), response);
+            return response;
 
-            GeminiContent modelContent = resp.getCandidates().get(0).getContent();
-            if (modelContent == null || modelContent.getParts() == null || modelContent.getParts().isEmpty()) {
-                finalReply = FALLBACK_REPLY;
-                break;
-            }
-            contents.add(modelContent);
-
-            GeminiPart firstPart = modelContent.getParts().get(0);
-            if (firstPart.getFunctionCall() != null && !isLastIteration) {
-                GeminiFunctionCall fc = firstPart.getFunctionCall();
-                log.info("[AI_CHAT] Tool call: {} userId={}", fc.getName(), userId);
-                toolsUsed.add(fc.getName());
-
-                ToolResult result = toolExecutionService.execute(fc.getName(), fc.getArgs(), userId, role);
-                richData = result.getData();
-
-                contents.add(GeminiContent.builder()
-                        .role("user")
-                        .parts(List.of(GeminiPart.builder()
-                                .functionResponse(GeminiFunctionResponse.builder()
-                                        .name(fc.getName())
-                                        .response(result.getData())
-                                        .build())
-                                .build()))
-                        .build());
-            } else {
-                finalReply = firstPart.getText();
-                break;
-            }
+        } catch (Exception e) {
+            log.error("[AI_CHAT] Chat failed userId={}: {}", userId, e.getMessage());
+            String msg = e.getMessage() != null && e.getMessage().contains("429")
+                    ? RATE_LIMIT_REPLY : FALLBACK_REPLY;
+            return ChatResponse.builder().conversationId(convId).reply(msg).build();
         }
-
-        if (finalReply == null) finalReply = FALLBACK_REPLY;
-
-        historyService.saveAsync(convId, userId, role, request.getMessage(), finalReply, richData);
-
-        ChatResponse response = ChatResponse.builder()
-                .conversationId(convId)
-                .reply(finalReply)
-                .toolsUsed(toolsUsed.isEmpty() ? null : toolsUsed)
-                .richData(richData)
-                .build();
-
-        cacheResponse(request.getRequestId(), response);
-        return response;
     }
 
-    // Resolves tool calls synchronously first, then returns a Flux<String> of text tokens
     public Flux<String> streamChat(ChatRequest request, String userId, String role) {
-        if (!aiProperties.isEnabled()) {
-            return Flux.just("AI chat hiện không khả dụng.");
-        }
+        if (!aiProperties.isEnabled()) return Flux.just("AI chat hiện không khả dụng.");
 
-        // Daily limit checked before streaming begins (throws synchronously — caller handles)
         checkDailyLimit(userId);
 
         String convId = resolveConversationId(request.getConversationId(), userId);
-        List<GeminiContent> contents = buildInitialContents(request.getMessage(), convId);
-        SystemInstruction sysInst = buildSystemInstruction(role, request.getMessage());
-        List<GeminiTool> tools = buildTools(role);
-
-        // Resolve all tool calls synchronously before streaming
-        int maxCalls = aiProperties.isToolCallEnabled() ? aiProperties.getMaxToolCalls() : 0;
-        for (int i = 0; i < maxCalls; i++) {
-            GeminiChatRequest probe = GeminiChatRequest.builder()
-                    .systemInstruction(sysInst)
-                    .contents(contents)
-                    .tools(tools)
-                    .build();
-
-            GeminiResponse resp = geminiClient.generateContent(probe);
-            if (resp == null || resp.getCandidates() == null || resp.getCandidates().isEmpty()) break;
-
-            GeminiContent modelContent = resp.getCandidates().get(0).getContent();
-            if (modelContent == null || modelContent.getParts() == null || modelContent.getParts().isEmpty()) break;
-
-            GeminiPart firstPart = modelContent.getParts().get(0);
-            if (firstPart.getFunctionCall() == null) break; // text response — stream final answer instead
-
-            contents.add(modelContent);
-            GeminiFunctionCall fc = firstPart.getFunctionCall();
-            log.info("[AI_CHAT] Stream tool call: {} userId={}", fc.getName(), userId);
-
-            ToolResult result = toolExecutionService.execute(fc.getName(), fc.getArgs(), userId, role);
-            contents.add(GeminiContent.builder()
-                    .role("user")
-                    .parts(List.of(GeminiPart.builder()
-                            .functionResponse(GeminiFunctionResponse.builder()
-                                    .name(fc.getName())
-                                    .response(result.getData())
-                                    .build())
-                            .build()))
-                    .build());
-        }
-
-        GeminiChatRequest streamReq = GeminiChatRequest.builder()
-                .systemInstruction(sysInst)
-                .contents(contents)
-                .build();
+        List<Message> history = loadHistory(convId);
+        String systemPrompt = buildSystemPrompt(role, request.getMessage());
+        Object tools = resolveTools(role);
 
         StringBuilder fullReply = new StringBuilder();
-        String finalConvId = convId;
-        String userMessage = request.getMessage();
-
-        return geminiClient.streamContent(streamReq)
+        return chatClient.prompt()
+                .system(systemPrompt)
+                .messages(history)
+                .user(request.getMessage())
+                .tools(tools)
+                .toolContext(Map.of("userId", userId, "role", role))
+                .stream()
+                .content()
                 .doOnNext(fullReply::append)
                 .doOnComplete(() ->
-                        historyService.saveAsync(finalConvId, userId, role, userMessage, fullReply.toString(), null))
-                .onErrorReturn(FALLBACK_REPLY);
+                        historyService.saveAsync(convId, userId, role, request.getMessage(), fullReply.toString(), null))
+                .onErrorReturn(RATE_LIMIT_REPLY);
     }
 
-    // Increment daily counter; throws DailyLimitExceededException if over limit
     private void checkDailyLimit(String userId) {
         int limit = aiProperties.getMaxRequestsPerDayPerUser();
         String key = "ai:daily:" + userId + ":" + LocalDate.now();
         Long count = redisTemplate.opsForValue().increment(key);
-        if (count != null && count == 1) {
-            redisTemplate.expire(key, Duration.ofDays(2)); // 2-day TTL ensures key clears even if checked near midnight
-        }
+        if (count != null && count == 1) redisTemplate.expire(key, Duration.ofDays(2));
         if (count != null && count > limit) {
-            log.warn("[AI_CHAT] Daily limit exceeded: userId={} count={}", userId, count);
+            log.warn("[AI_CHAT] Daily limit exceeded userId={} count={}", userId, count);
             throw new DailyLimitExceededException(limit);
         }
     }
@@ -213,54 +150,49 @@ public class AIChatService {
         try {
             String json = redisTemplate.opsForValue().get("ai:idem:" + requestId);
             return json != null ? objectMapper.readValue(json, ChatResponse.class) : null;
-        } catch (Exception e) {
-            return null;
-        }
+        } catch (Exception e) { return null; }
     }
 
     private void cacheResponse(String requestId, ChatResponse response) {
         if (requestId == null || requestId.isBlank()) return;
         try {
-            String json = objectMapper.writeValueAsString(response);
-            redisTemplate.opsForValue().set("ai:idem:" + requestId, json, Duration.ofSeconds(60));
+            redisTemplate.opsForValue().set("ai:idem:" + requestId,
+                    objectMapper.writeValueAsString(response), Duration.ofSeconds(60));
         } catch (Exception e) {
-            log.warn("[AI_CHAT] Failed to cache idempotency response: {}", e.getMessage());
+            log.warn("[AI_CHAT] Failed to cache response: {}", e.getMessage());
         }
     }
 
     private String resolveConversationId(String requestedId, String userId) {
         return (requestedId != null && !requestedId.isBlank())
-                ? requestedId
-                : historyService.newConversationId(userId);
+                ? requestedId : historyService.newConversationId(userId);
     }
 
-    private List<GeminiContent> buildInitialContents(String userMessage, String convId) {
-        List<GeminiContent> contents = new ArrayList<>();
-        if (aiProperties.isHistoryEnabled()) {
-            contents.addAll(historyService.loadHistory(convId, aiProperties.getMaxHistoryMessages()));
+    private List<Message> loadHistory(String convId) {
+        return aiProperties.isHistoryEnabled()
+                ? historyService.loadHistory(convId, aiProperties.getMaxHistoryMessages())
+                : List.of();
+    }
+
+    private Object resolveTools(String role) {
+        return "SELLER".equalsIgnoreCase(role) ? sellerChatTools : userChatTools;
+    }
+
+    private String buildSystemPrompt(String role, String userMessage) {
+        String base = promptBuilderService.buildSystemPrompt(role);
+        String ragContext = fetchRagContext(userMessage);
+        if (ragContext.isBlank()) return base;
+        return base + "\n\n--- Thông tin tham khảo ZORA ---\n" + ragContext + "\n--- Hết thông tin tham khảo ---";
+    }
+
+    private String fetchRagContext(String query) {
+        try {
+            List<Document> docs = vectorStore.similaritySearch(
+                    SearchRequest.builder().query(query).topK(3).build());
+            return docs.stream().map(Document::getText).collect(Collectors.joining("\n\n"));
+        } catch (Exception e) {
+            log.warn("[RAG] Vector search failed: {}", e.getMessage());
+            return "";
         }
-        contents.add(GeminiContent.builder()
-                .role("user")
-                .parts(List.of(GeminiPart.builder().text(userMessage).build()))
-                .build());
-        return contents;
-    }
-
-    private SystemInstruction buildSystemInstruction(String role, String userMessage) {
-        String basePrompt = promptBuilderService.buildSystemPrompt(role);
-        String ragContext = ragService.findRelevantContext(userMessage);
-        String fullPrompt = ragContext.isBlank()
-                ? basePrompt
-                : basePrompt + "\n\n--- Thông tin tham khảo từ ZORA ---\n" + ragContext + "\n--- Hết thông tin tham khảo ---";
-        return SystemInstruction.builder()
-                .parts(List.of(GeminiPart.builder().text(fullPrompt).build()))
-                .build();
-    }
-
-    private List<GeminiTool> buildTools(String role) {
-        if (!aiProperties.isToolCallEnabled()) return null;
-        return List.of(GeminiTool.builder()
-                .functionDeclarations(toolExecutionService.getToolsForRole(role))
-                .build());
     }
 }

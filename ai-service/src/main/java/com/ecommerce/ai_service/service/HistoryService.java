@@ -1,7 +1,5 @@
 package com.ecommerce.ai_service.service;
 
-import com.ecommerce.ai_service.dto.gemini.GeminiContent;
-import com.ecommerce.ai_service.dto.gemini.GeminiPart;
 import com.ecommerce.ai_service.entity.AIConversation;
 import com.ecommerce.ai_service.entity.AIMessage;
 import com.ecommerce.ai_service.repository.AIConversationRepository;
@@ -9,6 +7,9 @@ import com.ecommerce.ai_service.repository.AIMessageRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.messages.Message;
+import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
@@ -26,21 +27,23 @@ public class HistoryService {
     private final AIMessageRepository messageRepository;
     private final ObjectMapper objectMapper;
 
-    // Load last N messages as Gemini content format for context
-    public List<GeminiContent> loadHistory(String conversationId, int limit) {
-        if (conversationId == null || conversationId.isBlank()) return new ArrayList<>();
+    public List<Message> loadHistory(String conversationId, int limit) {
+        if (conversationId == null || conversationId.isBlank()) return List.of();
         try {
             return messageRepository
                     .findByConversationIdOrderByCreatedAtAsc(conversationId, PageRequest.of(0, limit))
                     .stream()
-                    .map(msg -> GeminiContent.builder()
-                            .role("USER".equals(msg.getSenderType()) ? "user" : "model")
-                            .parts(List.of(GeminiPart.builder().text(msg.getContent()).build()))
-                            .build())
+                    .map(msg -> {
+                        if ("USER".equals(msg.getSenderType())) {
+                            return (Message) new UserMessage(msg.getContent());
+                        } else {
+                            return (Message) new AssistantMessage(msg.getContent());
+                        }
+                    })
                     .collect(Collectors.toList());
         } catch (Exception e) {
             log.warn("[AI_CHAT] loadHistory failed for {}: {}", conversationId, e.getMessage());
-            return new ArrayList<>();
+            return List.of();
         }
     }
 
@@ -49,45 +52,29 @@ public class HistoryService {
         return conversationRepository.findByUserIdOrderByUpdatedAtDesc(userId);
     }
 
-    // Best-effort save — called async so caller is not blocked
     @Async
     @Transactional
     public void saveAsync(String conversationId, String userId, String role,
                           String userMessage, String assistantReply, Map<String, Object> richData) {
         try {
-            // Ensure conversation exists
             if (!conversationRepository.existsById(conversationId)) {
                 String title = userMessage.length() > 60
                         ? userMessage.substring(0, 60) + "…"
                         : userMessage;
                 conversationRepository.save(AIConversation.builder()
-                        .id(conversationId)
-                        .userId(userId)
-                        .roleAtTime(role)
-                        .title(title)
-                        .build());
+                        .id(conversationId).userId(userId).roleAtTime(role).title(title).build());
             }
-
-            // Save user message
             messageRepository.save(AIMessage.builder()
-                    .conversationId(conversationId)
-                    .senderType("USER")
-                    .roleAtTime(role)
-                    .content(userMessage)
-                    .build());
+                    .conversationId(conversationId).senderType("USER")
+                    .roleAtTime(role).content(userMessage).build());
 
-            // Save assistant reply
             String richDataJson = null;
             if (richData != null && !richData.isEmpty()) {
                 try { richDataJson = objectMapper.writeValueAsString(richData); } catch (Exception ignored) {}
             }
             messageRepository.save(AIMessage.builder()
-                    .conversationId(conversationId)
-                    .senderType("ASSISTANT")
-                    .roleAtTime(role)
-                    .content(assistantReply)
-                    .richDataJson(richDataJson)
-                    .build());
+                    .conversationId(conversationId).senderType("ASSISTANT")
+                    .roleAtTime(role).content(assistantReply).richDataJson(richDataJson).build());
         } catch (Exception e) {
             log.warn("[AI_CHAT] saveAsync failed for {}: {}", conversationId, e.getMessage());
         }

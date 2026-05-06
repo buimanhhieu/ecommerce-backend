@@ -13,10 +13,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+import reactor.core.publisher.Flux;
 
 import java.util.List;
-import java.util.concurrent.Executor;
 
 @RestController
 @RequestMapping("/ai")
@@ -27,7 +26,6 @@ public class AIChatController {
     private final AIChatService aiChatService;
     private final HistoryService historyService;
     private final AIProperties aiProperties;
-    private final Executor sseExecutor;
 
     @PostMapping("/chat")
     public ResponseEntity<ChatResponse> chat(
@@ -35,45 +33,20 @@ public class AIChatController {
             @RequestHeader("X-User-Id") String userId,
             @RequestHeader(value = "X-Role", defaultValue = "USER") String role) {
         log.info("[AI_CHAT] POST /chat userId={} role={}", userId, role);
-        ChatResponse response = aiChatService.chat(request, userId, role);
-        return ResponseEntity.ok(response);
+        return ResponseEntity.ok(aiChatService.chat(request, userId, role));
     }
 
     @GetMapping(value = "/chat/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    public SseEmitter streamChat(
+    public Flux<String> streamChat(
             @RequestParam String message,
             @RequestParam(required = false) String conversationId,
             @RequestHeader("X-User-Id") String userId,
             @RequestHeader(value = "X-Role", defaultValue = "USER") String role) {
         log.info("[AI_CHAT] GET /chat/stream userId={} role={}", userId, role);
-
-        SseEmitter emitter = new SseEmitter(90_000L);
-
-        sseExecutor.execute(() -> {
-            try {
-                ChatRequest req = new ChatRequest();
-                req.setMessage(message);
-                req.setConversationId(conversationId);
-
-                aiChatService.streamChat(req, userId, role)
-                        .subscribe(
-                                token -> {
-                                    try {
-                                        emitter.send(SseEmitter.event().data(token));
-                                    } catch (Exception e) {
-                                        emitter.completeWithError(e);
-                                    }
-                                },
-                                emitter::completeWithError,
-                                emitter::complete
-                        );
-            } catch (Exception e) {
-                log.error("[AI_CHAT] Stream error userId={}: {}", userId, e.getMessage());
-                emitter.completeWithError(e);
-            }
-        });
-
-        return emitter;
+        ChatRequest req = new ChatRequest();
+        req.setMessage(message);
+        req.setConversationId(conversationId);
+        return aiChatService.streamChat(req, userId, role);
     }
 
     @GetMapping("/history")
@@ -97,7 +70,7 @@ public class AIChatController {
                 .aiEnabled(aiProperties.isEnabled())
                 .historyEnabled(aiProperties.isHistoryEnabled())
                 .toolCallEnabled(aiProperties.isToolCallEnabled())
-                .model(aiProperties.getGemini().getModel())
+                .model("gemini via spring-ai")
                 .build());
     }
 }

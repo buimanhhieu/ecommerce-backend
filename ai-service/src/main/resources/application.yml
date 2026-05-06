@@ -24,54 +24,44 @@ spring:
       host: ${REDIS_HOST:redis}
       port: ${REDIS_PORT:6379}
 
-# Internal service URLs (called by ai-service to fetch data for tools)
+  ai:
+    google:
+      genai:
+        api-key: ${GEMINI_API_KEY:}
+        chat:
+          options:
+            model: ${GEMINI_MODEL:gemini-2.0-flash-lite}
+            temperature: 0.7
+            max-output-tokens: 2048
+        embedding:
+          api-key: ${GEMINI_API_KEY:}
+          text:
+            options:
+              model: gemini-embedding-001
+    vectorstore:
+      pgvector:
+        initialize-schema: true
+        index-type: NONE
+        distance-type: COSINE_DISTANCE
+        dimensions: 3072
+
+# Internal service URLs
 services:
   order-url: http://${ORDER_SERVICE_URL:order-service:8085}
   product-url: http://${PRODUCT_SERVICE_URL:product-service:8083}
   cart-url: http://${CART_SERVICE_URL:cart-service:8084}
 
-# Gemini AI configuration
+# AI feature flags and limits
 ai:
-  gemini:
-    api-key: ${GEMINI_API_KEY:}
-    model: ${GEMINI_MODEL:gemini-2.0-flash-lite}
-    base-url: https://generativelanguage.googleapis.com/v1beta
-    timeout-seconds: 30
-  # Kill switches
   enabled: ${AI_CHAT_ENABLED:true}
   history-enabled: ${AI_HISTORY_ENABLED:true}
   tool-call-enabled: ${AI_TOOL_CALL_ENABLED:true}
-  max-tool-calls: 3
   max-history-messages: 10
   max-message-length: 2000
   max-requests-per-day-per-user: ${AI_DAILY_LIMIT:50}
 
-resilience4j:
-  circuitbreaker:
-    instances:
-      gemini:
-        slidingWindowSize: 10
-        failureRateThreshold: 50
-        waitDurationInOpenState: 30s
-        permittedNumberOfCallsInHalfOpenState: 2
-        # 429 is a rate limit, not a service failure — don't open circuit
-        ignoreExceptions:
-          - org.springframework.web.reactive.function.client.WebClientResponseException$TooManyRequests
-      internalService:
-        slidingWindowSize: 5
-        failureRateThreshold: 60
-        waitDurationInOpenState: 10s
-  retry:
-    instances:
-      gemini:
-        maxAttempts: 3
-        waitDuration: 5s
-        enableExponentialBackoff: true
-        exponentialBackoffMultiplier: 2
-        retryExceptions:
-          - org.springframework.web.reactive.function.client.WebClientResponseException$TooManyRequests
-
 logging:
   level:
     com.ecommerce.ai_service: INFO
+    org.springframework.ai: WARN
     org.springframework.web: WARN
