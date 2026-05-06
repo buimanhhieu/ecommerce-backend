@@ -98,6 +98,17 @@ spring:
           filters:
             - RewritePath=/api/chat(?<segment>/?.*), /chat$\{segment}
 
+        - id: ai-service
+          uri: http://${AI_SERVICE_URL:ai-service:8089}
+          predicates:
+            - Path=/api/ai/**
+          filters:
+            - RewritePath=/api/ai(?<segment>/?.*), /ai$\{segment}
+            - SetResponseHeader=X-Accel-Buffering, no
+          metadata:
+            response-timeout: 120000
+            connect-timeout: 5000
+
         - id: chat-websocket
           uri: http://${CHAT_SERVICE_URL:chat-service:8088}
           predicates:

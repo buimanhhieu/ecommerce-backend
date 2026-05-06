@@ -1,0 +1,64 @@
+server:
+  port: 8089
+
+spring:
+  application:
+    name: ai-service
+
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST:postgres}:${POSTGRES_PORT:5432}/${AI_DB_NAME:ai_db}
+    username: ${POSTGRES_USER:postgres}
+    password: ${POSTGRES_PASSWORD:root}
+    driver-class-name: org.postgresql.Driver
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: false
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+
+  data:
+    redis:
+      host: ${REDIS_HOST:redis}
+      port: ${REDIS_PORT:6379}
+
+# Internal service URLs (called by ai-service to fetch data for tools)
+services:
+  order-url: http://${ORDER_SERVICE_URL:order-service:8085}
+  product-url: http://${PRODUCT_SERVICE_URL:product-service:8083}
+  cart-url: http://${CART_SERVICE_URL:cart-service:8084}
+
+# Gemini AI configuration
+ai:
+  gemini:
+    api-key: ${GEMINI_API_KEY:}
+    model: ${GEMINI_MODEL:gemini-2.0-flash}
+    base-url: https://generativelanguage.googleapis.com/v1beta
+    timeout-seconds: 30
+  # Kill switches
+  enabled: ${AI_CHAT_ENABLED:true}
+  history-enabled: ${AI_HISTORY_ENABLED:true}
+  tool-call-enabled: ${AI_TOOL_CALL_ENABLED:true}
+  max-tool-calls: 3
+  max-history-messages: 10
+  max-message-length: 2000
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      gemini:
+        slidingWindowSize: 10
+        failureRateThreshold: 50
+        waitDurationInOpenState: 30s
+        permittedNumberOfCallsInHalfOpenState: 2
+      internalService:
+        slidingWindowSize: 5
+        failureRateThreshold: 60
+        waitDurationInOpenState: 10s
+
+logging:
+  level:
+    com.ecommerce.ai_service: INFO
+    org.springframework.web: WARN
