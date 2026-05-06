@@ -15,6 +15,7 @@ public class AIProperties {
     private int maxToolCalls = 3;
     private int maxHistoryMessages = 10;
     private int maxMessageLength = 2000;
+    private int maxRequestsPerDayPerUser = 50;
 
     @Data
     public static class Gemini {

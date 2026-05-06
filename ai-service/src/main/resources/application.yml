@@ -44,6 +44,7 @@ ai:
   max-tool-calls: 3
   max-history-messages: 10
   max-message-length: 2000
+  max-requests-per-day-per-user: ${AI_DAILY_LIMIT:50}
 
 resilience4j:
   circuitbreaker:

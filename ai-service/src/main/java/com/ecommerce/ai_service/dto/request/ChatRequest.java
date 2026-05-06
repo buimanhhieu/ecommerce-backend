@@ -12,4 +12,6 @@ public class ChatRequest {
     private String message;
 
     private String conversationId; // null = new conversation
+
+    private String requestId; // optional UUID for idempotency — same requestId returns cached response
 }

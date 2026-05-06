@@ -6,11 +6,16 @@ import com.ecommerce.ai_service.dto.gemini.*;
 import com.ecommerce.ai_service.dto.request.ChatRequest;
 import com.ecommerce.ai_service.dto.response.ChatResponse;
 import com.ecommerce.ai_service.dto.tool.ToolResult;
+import com.ecommerce.ai_service.exception.DailyLimitExceededException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
 
+import java.time.Duration;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -25,6 +30,8 @@ public class AIChatService {
     private final PromptBuilderService promptBuilderService;
     private final ToolExecutionService toolExecutionService;
     private final AIProperties aiProperties;
+    private final StringRedisTemplate redisTemplate;
+    private final ObjectMapper objectMapper;
 
     private static final String FALLBACK_REPLY = "Xin lỗi, tôi đang gặp sự cố kỹ thuật. Vui lòng thử lại sau.";
 
@@ -35,6 +42,16 @@ public class AIChatService {
                     .reply("AI chat hiện không khả dụng.")
                     .build();
         }
+
+        // Idempotency: return cached response if same requestId was already processed
+        ChatResponse cached = getCachedResponse(request.getRequestId());
+        if (cached != null) {
+            log.info("[AI_CHAT] Returning cached response for requestId={}", request.getRequestId());
+            return cached;
+        }
+
+        // Daily limit per user
+        checkDailyLimit(userId);
 
         String convId = resolveConversationId(request.getConversationId(), userId);
         List<GeminiContent> contents = buildInitialContents(request.getMessage(), convId);
@@ -96,26 +113,32 @@ public class AIChatService {
 
         historyService.saveAsync(convId, userId, role, request.getMessage(), finalReply, richData);
 
-        return ChatResponse.builder()
+        ChatResponse response = ChatResponse.builder()
                 .conversationId(convId)
                 .reply(finalReply)
                 .toolsUsed(toolsUsed.isEmpty() ? null : toolsUsed)
                 .richData(richData)
                 .build();
+
+        cacheResponse(request.getRequestId(), response);
+        return response;
     }
 
-    // Resolves tool calls synchronously, then returns a Flux<String> of text tokens
+    // Resolves tool calls synchronously first, then returns a Flux<String> of text tokens
     public Flux<String> streamChat(ChatRequest request, String userId, String role) {
         if (!aiProperties.isEnabled()) {
             return Flux.just("AI chat hiện không khả dụng.");
         }
+
+        // Daily limit checked before streaming begins (throws synchronously — caller handles)
+        checkDailyLimit(userId);
 
         String convId = resolveConversationId(request.getConversationId(), userId);
         List<GeminiContent> contents = buildInitialContents(request.getMessage(), convId);
         SystemInstruction sysInst = buildSystemInstruction(role);
         List<GeminiTool> tools = buildTools(role);
 
-        // Resolve tool calls synchronously before streaming
+        // Resolve all tool calls synchronously before streaming
         int maxCalls = aiProperties.isToolCallEnabled() ? aiProperties.getMaxToolCalls() : 0;
         for (int i = 0; i < maxCalls; i++) {
             GeminiChatRequest probe = GeminiChatRequest.builder()
@@ -152,7 +175,7 @@ public class AIChatService {
         GeminiChatRequest streamReq = GeminiChatRequest.builder()
                 .systemInstruction(sysInst)
                 .contents(contents)
-                .build(); // no tools on final streaming call
+                .build();
 
         StringBuilder fullReply = new StringBuilder();
         String finalConvId = convId;
@@ -163,6 +186,40 @@ public class AIChatService {
                 .doOnComplete(() ->
                         historyService.saveAsync(finalConvId, userId, role, userMessage, fullReply.toString(), null))
                 .onErrorReturn(FALLBACK_REPLY);
+    }
+
+    // Increment daily counter; throws DailyLimitExceededException if over limit
+    private void checkDailyLimit(String userId) {
+        int limit = aiProperties.getMaxRequestsPerDayPerUser();
+        String key = "ai:daily:" + userId + ":" + LocalDate.now();
+        Long count = redisTemplate.opsForValue().increment(key);
+        if (count != null && count == 1) {
+            redisTemplate.expire(key, Duration.ofDays(2)); // 2-day TTL ensures key clears even if checked near midnight
+        }
+        if (count != null && count > limit) {
+            log.warn("[AI_CHAT] Daily limit exceeded: userId={} count={}", userId, count);
+            throw new DailyLimitExceededException(limit);
+        }
+    }
+
+    private ChatResponse getCachedResponse(String requestId) {
+        if (requestId == null || requestId.isBlank()) return null;
+        try {
+            String json = redisTemplate.opsForValue().get("ai:idem:" + requestId);
+            return json != null ? objectMapper.readValue(json, ChatResponse.class) : null;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private void cacheResponse(String requestId, ChatResponse response) {
+        if (requestId == null || requestId.isBlank()) return;
+        try {
+            String json = objectMapper.writeValueAsString(response);
+            redisTemplate.opsForValue().set("ai:idem:" + requestId, json, Duration.ofSeconds(60));
+        } catch (Exception e) {
+            log.warn("[AI_CHAT] Failed to cache idempotency response: {}", e.getMessage());
+        }
     }
 
     private String resolveConversationId(String requestedId, String userId) {
