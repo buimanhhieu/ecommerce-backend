@@ -80,14 +80,14 @@ public class AIChatService {
         Object tools = resolveTools(role);
 
         try {
-            String reply = chatClient.prompt()
+            var prompt = chatClient.prompt()
                     .system(systemPrompt)
                     .messages(history)
-                    .user(request.getMessage())
-                    .tools(tools)
-                    .toolContext(Map.of("userId", userId, "role", role))
-                    .call()
-                    .content();
+                    .user(request.getMessage());
+            if (aiProperties.isToolCallEnabled()) {
+                prompt = prompt.tools(tools).toolContext(Map.of("userId", userId, "role", role));
+            }
+            String reply = prompt.call().content();
 
             if (reply == null) reply = FALLBACK_REPLY;
 
@@ -102,10 +102,9 @@ public class AIChatService {
             return response;
 
         } catch (Exception e) {
-            log.error("[AI_CHAT] Chat failed userId={}: {}", userId, e.getMessage());
-            String msg = e.getMessage() != null && e.getMessage().contains("429")
-                    ? RATE_LIMIT_REPLY : FALLBACK_REPLY;
-            return ChatResponse.builder().conversationId(convId).reply(msg).build();
+            log.error("[AI_CHAT] Chat failed userId={}: {}", userId, e.getMessage(), e);
+            String reply = is429(e) ? RATE_LIMIT_REPLY : FALLBACK_REPLY;
+            return ChatResponse.builder().conversationId(convId).reply(reply).build();
         }
     }
 
@@ -120,18 +119,30 @@ public class AIChatService {
         Object tools = resolveTools(role);
 
         StringBuilder fullReply = new StringBuilder();
-        return chatClient.prompt()
+        var streamPrompt = chatClient.prompt()
                 .system(systemPrompt)
                 .messages(history)
-                .user(request.getMessage())
-                .tools(tools)
-                .toolContext(Map.of("userId", userId, "role", role))
-                .stream()
+                .user(request.getMessage());
+        if (aiProperties.isToolCallEnabled()) {
+            streamPrompt = streamPrompt.tools(tools).toolContext(Map.of("userId", userId, "role", role));
+        }
+        return streamPrompt.stream()
                 .content()
                 .doOnNext(fullReply::append)
                 .doOnComplete(() ->
                         historyService.saveAsync(convId, userId, role, request.getMessage(), fullReply.toString(), null))
-                .onErrorReturn(RATE_LIMIT_REPLY);
+                .onErrorReturn(t -> is429(t), RATE_LIMIT_REPLY)
+                .onErrorReturn(FALLBACK_REPLY);
+    }
+
+    private boolean is429(Throwable t) {
+        Throwable cur = t;
+        while (cur != null) {
+            String msg = cur.getMessage();
+            if (msg != null && (msg.contains("429") || msg.contains("RESOURCE_EXHAUSTED") || msg.contains("Quota exceeded"))) return true;
+            cur = cur.getCause();
+        }
+        return false;
     }
 
     private void checkDailyLimit(String userId) {

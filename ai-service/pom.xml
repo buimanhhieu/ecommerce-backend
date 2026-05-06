@@ -46,13 +46,13 @@
             <artifactId>spring-boot-starter-webflux</artifactId>
         </dependency>
 
-        <!-- Spring AI — Google GenAI (Gemini direct API) -->
+        <!-- Spring AI — OpenAI-compatible chat (Groq endpoint) -->
         <dependency>
             <groupId>org.springframework.ai</groupId>
-            <artifactId>spring-ai-starter-model-google-genai</artifactId>
+            <artifactId>spring-ai-starter-model-openai</artifactId>
         </dependency>
 
-        <!-- Spring AI — Google GenAI Embeddings (text-embedding-004) -->
+        <!-- Spring AI — Google GenAI Embeddings (for RAG vector store) -->
         <dependency>
             <groupId>org.springframework.ai</groupId>
             <artifactId>spring-ai-starter-model-google-genai-embedding</artifactId>
