@@ -1,6 +1,8 @@
 package com.ecommerce.order_service.repository;
 
 import com.ecommerce.order_service.entity.Order;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -8,13 +10,32 @@ import org.springframework.data.repository.query.Param;
 import java.time.LocalDateTime;
 import java.util.List;
 
-import java.util.List;
-
 public interface OrderRepository extends JpaRepository<Order, String> {
-    List<Order> findByUserId(String userId);
 
+    Page<Order> findByUserId(String userId, Pageable pageable);
+
+    // Paginated — subquery avoids Hibernate in-memory pagination warning on JOIN FETCH
+    @Query("SELECT o FROM Order o WHERE o.id IN " +
+           "(SELECT DISTINCT o2.id FROM Order o2 JOIN o2.items i WHERE i.sellerId = :sellerId) " +
+           "ORDER BY o.createdAt DESC")
+    Page<Order> findBySellerIdPaged(@Param("sellerId") String sellerId, Pageable pageable);
+
+    // Kept for backward compat (used by sellerStatsAggregate fallback)
     @Query("SELECT DISTINCT o FROM Order o JOIN o.items i WHERE i.sellerId = :sellerId ORDER BY o.createdAt DESC")
     List<Order> findBySellerId(@Param("sellerId") String sellerId);
+
+    // SQL aggregation for getSellerStats — avoids loading all orders into heap
+    @Query(value = """
+        SELECT
+            COUNT(DISTINCT o.id),
+            COALESCE(SUM(CASE WHEN o.status != 'CANCELLED' THEN o.total_price ELSE 0 END), 0),
+            COUNT(DISTINCT CASE WHEN o.created_at >= :startOfDay THEN o.id END)
+        FROM orders o
+        JOIN order_items oi ON o.id = oi.order_id
+        WHERE oi.seller_id = :sellerId
+        """, nativeQuery = true)
+    Object[] sellerStatsAggregate(@Param("sellerId") String sellerId,
+                                   @Param("startOfDay") LocalDateTime startOfDay);
 
     @Query("SELECT DISTINCT o FROM Order o JOIN o.items i WHERE i.sellerId = :sellerId AND o.createdAt >= :since")
     List<Order> findBySellerIdSince(@Param("sellerId") String sellerId, @Param("since") LocalDateTime since);

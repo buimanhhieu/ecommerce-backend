@@ -5,6 +5,9 @@ import com.ecommerce.order_service.dto.response.*;
 import com.ecommerce.order_service.service.OrderService;
 
 import jakarta.validation.Valid;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -31,22 +34,28 @@ public class OrderController {
 
     // Chỉ ADMIN được gọi — được bảo vệ tại RoleAuthorizationFilter
     @GetMapping
-    public List<OrderResponse> getAll() {
-        return orderService.getAll();
+    public Page<OrderResponse> getAll(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return orderService.getAll(PageRequest.of(page, size, Sort.by("createdAt").descending()));
     }
 
     // User lấy đơn hàng của chính mình
     @GetMapping("/my")
-    public List<OrderResponse> getMyOrders(
-            @RequestHeader(value = "X-User-Id") String userId) {
-        return orderService.getMyOrders(userId);
+    public Page<OrderResponse> getMyOrders(
+            @RequestHeader(value = "X-User-Id") String userId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return orderService.getMyOrders(userId, PageRequest.of(page, size, Sort.by("createdAt").descending()));
     }
 
     // Seller lấy đơn hàng có chứa sản phẩm của mình — bảo vệ tại RoleAuthorizationFilter (SELLER/ADMIN)
     @GetMapping("/seller")
-    public List<OrderResponse> getSellerOrders(
-            @RequestHeader(value = "X-User-Id") String sellerId) {
-        return orderService.getSellerOrders(sellerId);
+    public Page<OrderResponse> getSellerOrders(
+            @RequestHeader(value = "X-User-Id") String sellerId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return orderService.getSellerOrders(sellerId, PageRequest.of(page, size, Sort.by("createdAt").descending()));
     }
 
     @GetMapping("/seller/stats")

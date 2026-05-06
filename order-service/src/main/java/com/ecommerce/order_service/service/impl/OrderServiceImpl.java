@@ -5,6 +5,8 @@ import com.ecommerce.order_service.component.OrderCalculator;
 import com.ecommerce.order_service.component.OrderValidator;
 import com.ecommerce.order_service.dto.request.OrderRequest;
 import com.ecommerce.order_service.dto.response.*;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import com.ecommerce.order_service.entity.Order;
 import com.ecommerce.order_service.entity.ShippingAddress;
 import com.ecommerce.order_service.exception.CustomException;
@@ -60,18 +62,18 @@ public class OrderServiceImpl implements OrderService {
     }
 
     @Override
-    public List<OrderResponse> getAll() {
-        return repository.findAll().stream().map(this::mapToResponse).toList();
+    public Page<OrderResponse> getAll(Pageable pageable) {
+        return repository.findAll(pageable).map(this::mapToResponse);
     }
 
     @Override
-    public List<OrderResponse> getMyOrders(String userId) {
-        return repository.findByUserId(userId).stream().map(this::mapToResponse).toList();
+    public Page<OrderResponse> getMyOrders(String userId, Pageable pageable) {
+        return repository.findByUserId(userId, pageable).map(this::mapToResponse);
     }
 
     @Override
-    public List<OrderResponse> getSellerOrders(String sellerId) {
-        return repository.findBySellerId(sellerId).stream().map(this::mapToResponse).toList();
+    public Page<OrderResponse> getSellerOrders(String sellerId, Pageable pageable) {
+        return repository.findBySellerIdPaged(sellerId, pageable).map(this::mapToResponse);
     }
 
     @Override
@@ -124,16 +126,12 @@ public class OrderServiceImpl implements OrderService {
 
     @Override
     public SellerStatsResponse getSellerStats(String sellerId) {
-        List<Order> orders = repository.findBySellerId(sellerId);
-        long total = orders.size();
-        double revenue = orders.stream()
-                .filter(o -> !"CANCELLED".equals(o.getStatus()))
-                .mapToDouble(o -> o.getTotalPrice() != null ? o.getTotalPrice() : 0)
-                .sum();
         LocalDateTime startOfDay = LocalDateTime.now().toLocalDate().atStartOfDay();
-        long newToday = orders.stream()
-                .filter(o -> o.getCreatedAt() != null && o.getCreatedAt().isAfter(startOfDay))
-                .count();
+        Object[] row = repository.sellerStatsAggregate(sellerId, startOfDay);
+
+        long total = row[0] instanceof Number n ? n.longValue() : 0L;
+        double revenue = row[1] instanceof Number n ? n.doubleValue() : 0.0;
+        long newToday = row[2] instanceof Number n ? n.longValue() : 0L;
 
         long activeProducts = 0;
         try {

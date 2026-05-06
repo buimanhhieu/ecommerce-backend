@@ -36,19 +36,20 @@ class OrderPersistenceHandler {
                 .build());
 
         List<OrderItemRequest> items = request.getItems();
-        if (items != null) {
-            for (OrderItemRequest itemReq : items) {
-                orderItemRepository.save(OrderItem.builder()
-                        .order(order)
-                        .productId(itemReq.getProductId())
-                        .productName(itemReq.getProductName())
-                        .productImage(itemReq.getProductImage())
-                        .quantity(itemReq.getQuantity())
-                        .price(itemReq.getPrice())
-                        .variantId(itemReq.getVariantId())
-                        .sellerId(itemReq.getSellerId())
-                        .build());
-            }
+        if (items != null && !items.isEmpty()) {
+            List<OrderItem> entities = items.stream()
+                    .map(itemReq -> OrderItem.builder()
+                            .order(order)
+                            .productId(itemReq.getProductId())
+                            .productName(itemReq.getProductName())
+                            .productImage(itemReq.getProductImage())
+                            .quantity(itemReq.getQuantity())
+                            .price(itemReq.getPrice())
+                            .variantId(itemReq.getVariantId())
+                            .sellerId(itemReq.getSellerId())
+                            .build())
+                    .toList();
+            orderItemRepository.saveAll(entities);
         }
 
         // Save outbox event in the same transaction — Kafka publish happens after commit

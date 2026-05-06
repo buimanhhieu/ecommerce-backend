@@ -2,6 +2,8 @@ package com.ecommerce.order_service.service;
 
 import com.ecommerce.order_service.dto.request.OrderRequest;
 import com.ecommerce.order_service.dto.response.*;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 
 import java.util.List;
 
@@ -9,11 +11,11 @@ public interface OrderService {
 
     OrderResponse create(OrderRequest request, String userId);
 
-    List<OrderResponse> getAll();
+    Page<OrderResponse> getAll(Pageable pageable);
 
-    List<OrderResponse> getMyOrders(String userId);
+    Page<OrderResponse> getMyOrders(String userId, Pageable pageable);
 
-    List<OrderResponse> getSellerOrders(String sellerId);
+    Page<OrderResponse> getSellerOrders(String sellerId, Pageable pageable);
 
     OrderResponse getById(String id);
 
