@@ -1,0 +1,48 @@
+package com.ecommerce.user_service.service;
+
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.mail.SimpleMailMessage;
+import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.stereotype.Service;
+
+@Service
+@RequiredArgsConstructor
+@Slf4j
+public class SellerEmailService {
+
+    private final JavaMailSender mailSender;
+
+    public void sendApprovedEmail(String toEmail, String shopName) {
+        try {
+            SimpleMailMessage msg = new SimpleMailMessage();
+            msg.setTo(toEmail);
+            msg.setSubject("ZORA - Đơn đăng ký Seller đã được duyệt!");
+            msg.setText("Xin chào,\n\n"
+                    + "Chúc mừng! Đơn đăng ký mở shop \"" + shopName + "\" của bạn đã được ZORA duyệt.\n\n"
+                    + "Bạn có thể đăng nhập và bắt đầu đăng sản phẩm ngay bây giờ.\n\n"
+                    + "Trân trọng,\nZORA Team");
+            mailSender.send(msg);
+            log.info("[EMAIL] Sent seller approved email to {}", toEmail);
+        } catch (Exception e) {
+            log.error("[EMAIL] Failed to send seller approved email to {}: {}", toEmail, e.getMessage());
+        }
+    }
+
+    public void sendRejectedEmail(String toEmail, String shopName, String reason) {
+        try {
+            SimpleMailMessage msg = new SimpleMailMessage();
+            msg.setTo(toEmail);
+            msg.setSubject("ZORA - Đơn đăng ký Seller chưa được chấp thuận");
+            msg.setText("Xin chào,\n\n"
+                    + "Rất tiếc, đơn đăng ký mở shop \"" + shopName + "\" của bạn chưa được chấp thuận.\n\n"
+                    + "Lý do: " + (reason != null ? reason : "Không đáp ứng yêu cầu") + "\n\n"
+                    + "Bạn có thể chỉnh sửa và nộp lại đơn (tối đa 3 lần).\n\n"
+                    + "Trân trọng,\nZORA Team");
+            mailSender.send(msg);
+            log.info("[EMAIL] Sent seller rejected email to {}", toEmail);
+        } catch (Exception e) {
+            log.error("[EMAIL] Failed to send seller rejected email to {}: {}", toEmail, e.getMessage());
+        }
+    }
+}

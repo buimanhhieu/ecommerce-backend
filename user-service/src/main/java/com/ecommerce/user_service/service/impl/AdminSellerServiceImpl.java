@@ -6,16 +6,19 @@ import com.ecommerce.user_service.entity.AuditLog;
 import com.ecommerce.user_service.entity.SellerApplication;
 import com.ecommerce.user_service.entity.SellerProfile;
 import com.ecommerce.user_service.exception.ResourceNotFoundException;
+import com.ecommerce.user_service.kafka.event.SellerApplicationDecidedEvent;
+import com.ecommerce.user_service.kafka.producer.SellerApplicationEventProducer;
 import com.ecommerce.user_service.repository.AuditLogRepository;
 import com.ecommerce.user_service.repository.SellerApplicationRepository;
 import com.ecommerce.user_service.repository.SellerProfileRepository;
+import com.ecommerce.user_service.repository.UserRepository;
 import com.ecommerce.user_service.service.AdminSellerService;
+import com.ecommerce.user_service.service.SellerEmailService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.RestTemplate;
@@ -31,7 +34,10 @@ public class AdminSellerServiceImpl implements AdminSellerService {
     private final SellerApplicationRepository applicationRepository;
     private final SellerProfileRepository sellerProfileRepository;
     private final AuditLogRepository auditLogRepository;
+    private final UserRepository userRepository;
     private final RestTemplate restTemplate;
+    private final SellerApplicationEventProducer eventProducer;
+    private final SellerEmailService emailService;
 
     @Value("${services.auth-url}")
     private String authServiceUrl;
@@ -91,6 +97,23 @@ public class AdminSellerServiceImpl implements AdminSellerService {
                 .newValue("{\"status\":\"APPROVED\",\"userId\":\"" + app.getUserId() + "\"}")
                 .build());
 
+        // 5. Lấy email user để gửi notify
+        String userEmail = userRepository.findByUserId(app.getUserId())
+                .map(u -> u.getEmail()).orElse(null);
+
+        // 6. Gửi email
+        if (userEmail != null) {
+            emailService.sendApprovedEmail(userEmail, app.getShopName());
+        }
+
+        // 7. Publish Kafka → notification-service gửi in-app
+        eventProducer.sendDecidedEvent(SellerApplicationDecidedEvent.builder()
+                .userId(app.getUserId())
+                .userEmail(userEmail)
+                .status("APPROVED")
+                .shopName(app.getShopName())
+                .build());
+
         log.info("[ADMIN] Approved seller application id={} userId={} by adminId={}", applicationId, app.getUserId(), adminId);
         return toResponse(saved);
     }
@@ -119,6 +142,22 @@ public class AdminSellerServiceImpl implements AdminSellerService {
                 .targetId(applicationId)
                 .oldValue("{\"status\":\"PENDING\"}")
                 .newValue("{\"status\":\"REJECTED\",\"reason\":\"" + (req != null ? req.getReason() : "") + "\"}")
+                .reason(req != null ? req.getReason() : null)
+                .build());
+
+        // Lấy email + gửi notify
+        String userEmail = userRepository.findByUserId(app.getUserId())
+                .map(u -> u.getEmail()).orElse(null);
+
+        if (userEmail != null) {
+            emailService.sendRejectedEmail(userEmail, app.getShopName(), req != null ? req.getReason() : null);
+        }
+
+        eventProducer.sendDecidedEvent(SellerApplicationDecidedEvent.builder()
+                .userId(app.getUserId())
+                .userEmail(userEmail)
+                .status("REJECTED")
+                .shopName(app.getShopName())
                 .reason(req != null ? req.getReason() : null)
                 .build());
 
