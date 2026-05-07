@@ -32,6 +32,9 @@ fpt:
   ai:
     api-key: ${FPT_AI_API_KEY:}
 
+services:
+  auth-url: http://${AUTH_SERVICE_URL:auth-service:8081}
+
 aws:
   region: us-east-1
   s3:
