@@ -20,7 +20,7 @@ public class AdminAuthController {
 
     // Internal endpoint — called by user-service when admin approves/changes role.
     // Not exposed through gateway (/auth/internal/** has no gateway route).
-    @PatchMapping("/users/{userId}/role")
+    @PutMapping("/users/{userId}/role")
     public ResponseEntity<Void> updateRole(
             @PathVariable String userId,
             @RequestBody Map<String, String> body) {
