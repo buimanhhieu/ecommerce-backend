@@ -34,7 +34,7 @@ public interface OrderRepository extends JpaRepository<Order, String> {
         JOIN order_items oi ON o.id = oi.order_id
         WHERE oi.seller_id = :sellerId
         """, nativeQuery = true)
-    Object[] sellerStatsAggregate(@Param("sellerId") String sellerId,
+    Object sellerStatsAggregate(@Param("sellerId") String sellerId,
                                    @Param("startOfDay") LocalDateTime startOfDay);
 
     @Query("SELECT DISTINCT o FROM Order o JOIN o.items i WHERE i.sellerId = :sellerId AND o.createdAt >= :since")

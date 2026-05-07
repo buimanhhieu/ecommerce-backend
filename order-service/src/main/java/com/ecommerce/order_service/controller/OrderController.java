@@ -138,6 +138,18 @@ public class OrderController {
         return orderService.cancelOrder(id, userId);
     }
 
+    @PatchMapping("/{id}/ship")
+    public OrderResponse shipOrder(@PathVariable String id,
+                                   @RequestHeader(value = "X-User-Id") String sellerId) {
+        return orderService.shipOrder(id, sellerId);
+    }
+
+    @PatchMapping("/{id}/deliver")
+    public OrderResponse confirmDelivery(@PathVariable String id,
+                                         @RequestHeader(value = "X-User-Id") String buyerId) {
+        return orderService.confirmDelivery(id, buyerId);
+    }
+
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable String id) {
