@@ -15,5 +15,6 @@ public class MergeCartRequest {
         private String image;
         private Integer quantity;
         private Double price;
+        private String sellerId;
     }
 }
