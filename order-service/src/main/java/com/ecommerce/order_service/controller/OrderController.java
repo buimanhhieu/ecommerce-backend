@@ -2,6 +2,7 @@ package com.ecommerce.order_service.controller;
 
 import com.ecommerce.order_service.dto.request.OrderRequest;
 import com.ecommerce.order_service.dto.response.*;
+import com.ecommerce.order_service.repository.OrderRepository;
 import com.ecommerce.order_service.service.OrderService;
 
 import jakarta.validation.Valid;
@@ -12,7 +13,11 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/orders")
@@ -20,8 +25,11 @@ public class OrderController {
 
     private final OrderService orderService;
 
-    public OrderController(OrderService orderService) {
+    private final OrderRepository orderRepository;
+
+    public OrderController(OrderService orderService, OrderRepository orderRepository) {
         this.orderService = orderService;
+        this.orderRepository = orderRepository;
     }
 
     @PostMapping
@@ -30,6 +38,25 @@ public class OrderController {
             @Valid @RequestBody OrderRequest request,
             @RequestHeader(value = "X-User-Id") String userId) {
         return orderService.create(request, userId);
+    }
+
+    // Admin overview stats — protected by gateway (ADMIN only)
+    @GetMapping("/admin/stats")
+    public ResponseEntity<Map<String, Object>> getAdminStats() {
+        LocalDateTime startOfDay = LocalDate.now().atStartOfDay();
+        LocalDateTime startOfMonth = LocalDate.now().withDayOfMonth(1).atStartOfDay();
+        Object[] row = orderRepository.adminStatsAggregate(startOfDay, startOfMonth);
+        return ResponseEntity.ok(Map.of(
+                "totalOrders",    ((Number) row[0]).longValue(),
+                "totalRevenue",   row[1],
+                "revenueToday",   row[2],
+                "revenueMonth",   row[3],
+                "pendingOrders",  ((Number) row[4]).longValue(),
+                "confirmedOrders",((Number) row[5]).longValue(),
+                "shippingOrders", ((Number) row[6]).longValue(),
+                "deliveredOrders",((Number) row[7]).longValue(),
+                "cancelledOrders",((Number) row[8]).longValue()
+        ));
     }
 
     // Chỉ ADMIN được gọi — được bảo vệ tại RoleAuthorizationFilter

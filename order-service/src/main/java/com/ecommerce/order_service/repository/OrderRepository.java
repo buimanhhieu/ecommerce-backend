@@ -69,6 +69,23 @@ public interface OrderRepository extends JpaRepository<Order, String> {
         """, nativeQuery = true)
     List<Object[]> revenueByMonth(@Param("sellerId") String sellerId);
 
+    // Admin stats: total orders, total revenue, revenue today, revenue this month, orders by status
+    @Query(value = """
+        SELECT
+            COUNT(DISTINCT o.id) AS total_orders,
+            COALESCE(SUM(CASE WHEN o.status != 'CANCELLED' THEN o.total_price ELSE 0 END), 0) AS total_revenue,
+            COALESCE(SUM(CASE WHEN o.created_at >= :startOfDay AND o.status != 'CANCELLED' THEN o.total_price ELSE 0 END), 0) AS revenue_today,
+            COALESCE(SUM(CASE WHEN o.created_at >= :startOfMonth AND o.status != 'CANCELLED' THEN o.total_price ELSE 0 END), 0) AS revenue_month,
+            COUNT(CASE WHEN o.status = 'PENDING' THEN 1 END) AS pending,
+            COUNT(CASE WHEN o.status = 'CONFIRMED' THEN 1 END) AS confirmed,
+            COUNT(CASE WHEN o.status = 'SHIPPING' THEN 1 END) AS shipping,
+            COUNT(CASE WHEN o.status = 'DELIVERED' THEN 1 END) AS delivered,
+            COUNT(CASE WHEN o.status = 'CANCELLED' THEN 1 END) AS cancelled
+        FROM orders o
+        """, nativeQuery = true)
+    Object[] adminStatsAggregate(@Param("startOfDay") LocalDateTime startOfDay,
+                                  @Param("startOfMonth") LocalDateTime startOfMonth);
+
     // Top products: returns [productId, productName, productImage, totalSold, totalRevenue]
     @Query(value = """
         SELECT oi.product_id,
