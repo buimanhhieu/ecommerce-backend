@@ -44,11 +44,13 @@ const findExistingConversation = async ({ userId, sellerId, productId }) => {
       KeyConditionExpression: "PK = :pk AND begins_with(SK, :skPrefix)",
       FilterExpression:
         "sellerId = :sellerId" +
-        (productId ? " AND productId = :productId" : ""),
+        (productId ? " AND productId = :productId" : "") +
+        " AND (attribute_not_exists(deletedBy) OR NOT contains(deletedBy, :userId))",
       ExpressionAttributeValues: {
         ":pk": `USER#${userId}`,
         ":skPrefix": "CONV#",
         ":sellerId": sellerId,
+        ":userId": userId,
         ...(productId ? { ":productId": productId } : {}),
       },
     }),
@@ -136,7 +138,7 @@ const updateLastMessage = async (conversation, message) => {
       TableName: TABLE,
       Key: { PK: conversation.PK, SK: conversation.SK },
       UpdateExpression:
-        "SET lastMessage = :msg, lastMessageAt = :ts, #ttl = :ttl, deletedBy = :emptyList" +
+        "SET lastMessage = :msg, lastMessageAt = :ts, #ttl = :ttl" +
         (isFromUser
           ? ", unreadSeller = unreadSeller + :one"
           : ", unreadUser = unreadUser + :one"),
@@ -244,12 +246,15 @@ const findExistingDirectConversation = async (user1Id, user2Id) => {
     new QueryCommand({
       TableName: TABLE,
       KeyConditionExpression: "PK = :pk AND begins_with(SK, :skPrefix)",
-      FilterExpression: "sellerId = :sellerId AND conversationType = :type",
+      FilterExpression:
+        "sellerId = :sellerId AND conversationType = :type" +
+        " AND (attribute_not_exists(deletedBy) OR NOT contains(deletedBy, :userId))",
       ExpressionAttributeValues: {
         ":pk": `USER#${user1Id}`,
         ":skPrefix": "CONV#",
         ":sellerId": user2Id,
         ":type": "DIRECT",
+        ":userId": user1Id,
       },
     })
   );
