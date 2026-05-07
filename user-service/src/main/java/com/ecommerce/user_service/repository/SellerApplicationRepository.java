@@ -20,4 +20,6 @@ public interface SellerApplicationRepository extends JpaRepository<SellerApplica
     Page<SellerApplication> findByStatus(String status, Pageable pageable);
 
     Page<SellerApplication> findAll(Pageable pageable);
+
+    long countByStatus(String status);
 }

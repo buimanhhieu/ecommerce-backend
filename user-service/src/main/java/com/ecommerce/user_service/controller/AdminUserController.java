@@ -6,6 +6,7 @@ import com.ecommerce.user_service.entity.AuditLog;
 import com.ecommerce.user_service.entity.User;
 import com.ecommerce.user_service.exception.ResourceNotFoundException;
 import com.ecommerce.user_service.repository.AuditLogRepository;
+import com.ecommerce.user_service.repository.SellerApplicationRepository;
 import com.ecommerce.user_service.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -18,6 +19,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.client.RestTemplate;
 
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 
@@ -29,10 +32,26 @@ public class AdminUserController {
 
     private final UserRepository userRepository;
     private final AuditLogRepository auditLogRepository;
+    private final SellerApplicationRepository sellerApplicationRepository;
     private final RestTemplate restTemplate;
 
     @Value("${services.auth-url}")
     private String authServiceUrl;
+
+    @GetMapping("/stats")
+    public ResponseEntity<Map<String, Object>> getStats(
+            @RequestHeader(value = "X-Role", defaultValue = "") String role,
+            @RequestHeader(value = "X-User-Id", required = false) String adminId) {
+        if (!isAdmin(adminId, role)) return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        LocalDateTime startOfToday = LocalDate.now().atStartOfDay();
+        return ResponseEntity.ok(Map.of(
+                "totalUsers", userRepository.count(),
+                "totalSellers", userRepository.countByRole("SELLER"),
+                "totalAdmins", userRepository.countByRole("ADMIN"),
+                "newUsersToday", userRepository.countByCreatedAtAfter(startOfToday),
+                "pendingSellerApplications", sellerApplicationRepository.countByStatus("PENDING")
+        ));
+    }
 
     @GetMapping
     public ResponseEntity<Page<AdminUserResponse>> listUsers(
