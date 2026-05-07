@@ -19,6 +19,10 @@ public class OrderResponse {
 
     private String status;
 
+    private String paymentMethod;
+    
+    private String paymentStatus;
+
     private ShippingAddressResponse shippingAddress;
 
     private List<OrderItemResponse> items;

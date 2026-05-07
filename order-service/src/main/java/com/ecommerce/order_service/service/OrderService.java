@@ -25,6 +25,10 @@ public interface OrderService {
 
     OrderResponse updateStatus(String id, String status);
 
+    OrderResponse cancelOrder(String id, String userId);
+
+    OrderResponse updatePaymentStatus(String id, String paymentStatus);
+
     SellerStatsResponse getSellerStats(String sellerId);
 
     List<RevenueDataPointResponse> getSellerRevenue(String sellerId, String range);

@@ -20,4 +20,7 @@ public class OrderRequest {
     @Valid
     @NotNull(message = "shippingAddress không được để trống")
     private ShippingAddressRequest shippingAddress;
+
+    @NotNull(message = "paymentMethod không được để trống")
+    private String paymentMethod;
 }
