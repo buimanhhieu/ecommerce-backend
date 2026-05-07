@@ -16,10 +16,8 @@ public class SellerApplicationRequest {
 
     private String shopDescription;
 
-    @NotBlank
     private String mainCategory;
 
-    @NotBlank
     private String warehouseAddress;
 
     // Step 2 — KYC
