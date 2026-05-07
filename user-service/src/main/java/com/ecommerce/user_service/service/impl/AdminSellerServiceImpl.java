@@ -168,7 +168,7 @@ public class AdminSellerServiceImpl implements AdminSellerService {
     private void updateRoleInAuthService(String userId, String role) {
         try {
             String url = authServiceUrl + "/auth/internal/users/" + userId + "/role";
-            restTemplate.patchForObject(url, Map.of("role", role), Void.class);
+            restTemplate.put(url, Map.of("role", role));
         } catch (Exception e) {
             log.error("[ADMIN] Failed to update role for userId={}: {}", userId, e.getMessage(), e);
             throw new RuntimeException("Failed to update user role in auth-service");

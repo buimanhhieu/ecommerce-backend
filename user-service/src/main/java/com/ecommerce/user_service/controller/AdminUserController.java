@@ -140,10 +140,9 @@ public class AdminUserController {
 
     private void updateAuthServiceRole(String userId, String newRole) {
         try {
-            restTemplate.patchForObject(
+            restTemplate.put(
                     authServiceUrl + "/auth/internal/users/" + userId + "/role",
-                    Map.of("role", newRole),
-                    Void.class);
+                    Map.of("role", newRole));
         } catch (Exception e) {
             log.error("[ADMIN] Failed to update auth-service role for userId={}: {}", userId, e.getMessage());
             throw new RuntimeException("Failed to update role in auth-service");
