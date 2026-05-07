@@ -2,6 +2,7 @@ package com.ecommerce.user_service.controller;
 
 import com.ecommerce.user_service.dto.SellerApplicationRequest;
 import com.ecommerce.user_service.dto.SellerApplicationResponse;
+import com.ecommerce.user_service.service.S3Service;
 import com.ecommerce.user_service.service.SellerApplicationService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -9,6 +10,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.util.Map;
 
 @RestController
 @RequestMapping("/users/seller-applications")
@@ -16,6 +20,7 @@ import org.springframework.web.bind.annotation.*;
 public class SellerApplicationController {
 
     private final SellerApplicationService sellerApplicationService;
+    private final S3Service s3Service;
 
     @PostMapping
     public ResponseEntity<SellerApplicationResponse> submit(
@@ -37,6 +42,19 @@ public class SellerApplicationController {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         }
         return ResponseEntity.ok(sellerApplicationService.getMyApplication(userId));
+    }
+
+    @PostMapping("/upload-kyc-image")
+    public ResponseEntity<Map<String, String>> uploadKycImage(
+            @RequestHeader(value = "X-User-Id", required = false) String userId,
+            @RequestParam("file") MultipartFile file,
+            @RequestParam("type") String type) {
+        if (userId == null || userId.isBlank()) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+        // type: front, back, selfie, business_license
+        String url = s3Service.uploadFile(file, "kyc/" + type);
+        return ResponseEntity.ok(Map.of("url", url));
     }
 
     private String resolveClientIp(HttpServletRequest request) {
