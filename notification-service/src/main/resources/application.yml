@@ -29,4 +29,17 @@ spring:
         spring.json.trusted.packages: "*"
         spring.json.type.mapping: >
           com.ecommerce.product.kafka.event.ProductCreatedEvent:com.ecommerce.notification_service.kafka.event.ProductCreatedEvent,
-          com.ecommerce.user_service.kafka.event.SellerApplicationDecidedEvent:com.ecommerce.notification_service.kafka.event.SellerApplicationDecidedEvent
+          com.ecommerce.user_service.kafka.event.SellerApplicationDecidedEvent:com.ecommerce.notification_service.kafka.event.SellerApplicationDecidedEvent,
+          com.ecommerce.user_service.kafka.event.UserBannedEvent:com.ecommerce.notification_service.kafka.event.UserBannedEvent
+
+  mail:
+    host: ${MAIL_HOST:smtp.gmail.com}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:your-email@gmail.com}
+    password: ${MAIL_PASSWORD:your-app-password}
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true

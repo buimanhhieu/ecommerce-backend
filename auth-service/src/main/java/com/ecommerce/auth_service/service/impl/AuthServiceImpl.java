@@ -93,6 +93,11 @@ public class AuthServiceImpl implements AuthService {
             throw new RuntimeException("INVALID_PASSWORD");
         }
 
+        if ("BANNED".equals(user.getStatus())) {
+            log.warn("Login blocked for banned user: {}", request.getEmail());
+            throw new RuntimeException("ACCOUNT_BANNED");
+        }
+
         if (!user.isEmailVerified()) {
             log.warn("Login blocked for unverified email: {}", request.getEmail());
             throw new RuntimeException("EMAIL_NOT_VERIFIED");
@@ -144,6 +149,13 @@ public class AuthServiceImpl implements AuthService {
         }
 
         User user = refreshToken.getUser();
+
+        if ("BANNED".equals(user.getStatus())) {
+            log.warn("Refresh blocked for banned user: {}", user.getEmail());
+            refreshTokenRepository.delete(refreshToken);
+            throw new RuntimeException("ACCOUNT_BANNED");
+        }
+
         String newAccessToken = jwtService.generateAccessToken(user);
 
         log.info("Refresh token generated for user: {}", user.getEmail());

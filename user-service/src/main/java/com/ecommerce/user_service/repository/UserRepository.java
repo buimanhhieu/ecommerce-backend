@@ -24,10 +24,10 @@ public interface UserRepository extends JpaRepository<User, String> {
     @Query("SELECT u FROM User u WHERE " +
            "(:role IS NULL OR u.role = :role) AND " +
            "(:status IS NULL OR u.status = :status) AND " +
-           "(:search IS NULL OR LOWER(u.name) LIKE LOWER(CONCAT('%', :search, '%')) " +
-           "  OR LOWER(u.email) LIKE LOWER(CONCAT('%', :search, '%')))")
+           "(:searchPattern IS NULL OR LOWER(u.name) LIKE :searchPattern " +
+           "  OR LOWER(u.email) LIKE :searchPattern)")
     Page<User> findByFilters(@Param("role") String role,
                              @Param("status") String status,
-                             @Param("search") String search,
+                             @Param("searchPattern") String searchPattern,
                              Pageable pageable);
 }

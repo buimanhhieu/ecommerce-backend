@@ -7,10 +7,13 @@ import com.ecommerce.notification_service.kafka.event.OrderShippedEvent;
 import com.ecommerce.notification_service.kafka.event.PaymentSuccessEvent;
 import com.ecommerce.notification_service.kafka.event.ProductCreatedEvent;
 import com.ecommerce.notification_service.kafka.event.SellerApplicationDecidedEvent;
+import com.ecommerce.notification_service.kafka.event.UserBannedEvent;
 import com.ecommerce.notification_service.service.NotificationService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.kafka.annotation.KafkaListener;
+import org.springframework.mail.SimpleMailMessage;
+import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -19,6 +22,7 @@ import org.springframework.stereotype.Service;
 public class NotificationListener {
 
     private final NotificationService notificationService;
+    private final JavaMailSender mailSender;
 
     // Lắng nghe sự kiện sản phẩm mới được đăng
     @KafkaListener(topics = "product_events", groupId = "notification-group")
@@ -97,6 +101,40 @@ public class NotificationListener {
                                         + (event.getReason() != null ? event.getReason() : "Không đáp ứng yêu cầu"))
                         .build()
         );
+    }
+
+    @KafkaListener(topics = "user_banned", groupId = "notification-group")
+    public void onUserBanned(UserBannedEvent event) {
+        log.info("[KAFKA] User banned: userId={} email={}", event.getUserId(), event.getEmail());
+
+        // 1. In-app notification (also pushes via STOMP WebSocket)
+        notificationService.createAndSaveNotification(
+                NotificationRequest.builder()
+                        .userId(event.getUserId())
+                        .type(NotificationType.ACCOUNT_BANNED)
+                        .title("Tài khoản của bạn đã bị khóa")
+                        .message("Quản trị viên đã khóa tài khoản của bạn."
+                                + (event.getReason() != null ? " Lý do: " + event.getReason() : ""))
+                        .build()
+        );
+
+        // 2. Email notification
+        if (event.getEmail() != null) {
+            try {
+                SimpleMailMessage mail = new SimpleMailMessage();
+                mail.setTo(event.getEmail());
+                mail.setSubject("ZORA — Tài khoản của bạn đã bị khóa");
+                mail.setText("Xin chào " + (event.getName() != null ? event.getName() : "bạn") + ",\n\n"
+                        + "Tài khoản ZORA của bạn đã bị khóa bởi quản trị viên.\n"
+                        + (event.getReason() != null ? "Lý do: " + event.getReason() + "\n" : "")
+                        + "\nNếu bạn cho rằng đây là sự nhầm lẫn, vui lòng liên hệ support@zora.vn.\n\n"
+                        + "Trân trọng,\nĐội ngũ ZORA");
+                mailSender.send(mail);
+                log.info("[EMAIL] Ban notification sent to {}", event.getEmail());
+            } catch (Exception e) {
+                log.error("[EMAIL] Failed to send ban email to {}: {}", event.getEmail(), e.getMessage());
+            }
+        }
     }
 
 }

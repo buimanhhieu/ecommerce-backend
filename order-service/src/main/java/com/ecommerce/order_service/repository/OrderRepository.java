@@ -83,8 +83,8 @@ public interface OrderRepository extends JpaRepository<Order, String> {
             COUNT(CASE WHEN o.status = 'CANCELLED' THEN 1 END) AS cancelled
         FROM orders o
         """, nativeQuery = true)
-    Object[] adminStatsAggregate(@Param("startOfDay") LocalDateTime startOfDay,
-                                  @Param("startOfMonth") LocalDateTime startOfMonth);
+    List<Object[]> adminStatsAggregate(@Param("startOfDay") LocalDateTime startOfDay,
+                                       @Param("startOfMonth") LocalDateTime startOfMonth);
 
     // Top products: returns [productId, productName, productImage, totalSold, totalRevenue]
     @Query(value = """

@@ -3,6 +3,8 @@ package com.ecommerce.user_service.dto;
 import lombok.Builder;
 import lombok.Data;
 
+import java.time.LocalDateTime;
+
 @Data
 @Builder
 public class AdminUserResponse {
@@ -14,4 +16,5 @@ public class AdminUserResponse {
     private String role;
     private String status;
     private String statusReason;
+    private LocalDateTime createdAt;
 }

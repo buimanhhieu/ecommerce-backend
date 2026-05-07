@@ -5,6 +5,7 @@ import com.ecommerce.user_service.dto.AdminUserStatusRequest;
 import com.ecommerce.user_service.entity.AuditLog;
 import com.ecommerce.user_service.entity.User;
 import com.ecommerce.user_service.exception.ResourceNotFoundException;
+import com.ecommerce.user_service.kafka.event.UserBannedEvent;
 import com.ecommerce.user_service.repository.AuditLogRepository;
 import com.ecommerce.user_service.repository.SellerApplicationRepository;
 import com.ecommerce.user_service.repository.UserRepository;
@@ -16,6 +17,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.client.RestTemplate;
 
@@ -34,6 +36,7 @@ public class AdminUserController {
     private final AuditLogRepository auditLogRepository;
     private final SellerApplicationRepository sellerApplicationRepository;
     private final RestTemplate restTemplate;
+    private final KafkaTemplate<String, Object> kafkaTemplate;
 
     @Value("${services.auth-url}")
     private String authServiceUrl;
@@ -64,8 +67,9 @@ public class AdminUserController {
             @RequestParam(defaultValue = "20") int size) {
         if (!isAdmin(adminId, role)) return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         PageRequest pageable = PageRequest.of(page, size, Sort.by("id").descending());
+        String searchPattern = (search == null || search.isBlank()) ? null : "%" + search.toLowerCase() + "%";
         Page<AdminUserResponse> result = userRepository
-                .findByFilters(filterRole, filterStatus, search, pageable)
+                .findByFilters(filterRole, filterStatus, searchPattern, pageable)
                 .map(this::toAdminResponse);
         return ResponseEntity.ok(result);
     }
@@ -120,21 +124,39 @@ public class AdminUserController {
                 .orElseThrow(() -> new ResourceNotFoundException("User not found: " + userId));
         String oldStatus = user.getStatus();
 
-        user.setStatus(request.getStatus().toUpperCase());
+        String newStatus = request.getStatus().toUpperCase();
+        user.setStatus(newStatus);
         user.setStatusReason(request.getReason());
         userRepository.save(user);
 
+        // Sync ban/unban to auth-service (blocks login + revokes tokens + sets Redis key for gateway)
+        if ("BANNED".equals(newStatus)) {
+            updateAuthServiceStatus(userId, "ban");
+        } else {
+            updateAuthServiceStatus(userId, "unban");
+        }
+
         auditLogRepository.save(AuditLog.builder()
                 .adminId(adminId)
-                .action("BANNED".equals(request.getStatus().toUpperCase()) ? "BAN_USER" : "UNBAN_USER")
+                .action("BANNED".equals(newStatus) ? "BAN_USER" : "UNBAN_USER")
                 .targetType("USER")
                 .targetId(userId)
                 .oldValue("{\"status\":\"" + oldStatus + "\"}")
-                .newValue("{\"status\":\"" + request.getStatus().toUpperCase() + "\"}")
+                .newValue("{\"status\":\"" + newStatus + "\"}")
                 .reason(request.getReason())
                 .build());
 
-        log.info("[ADMIN] Changed status userId={} {} -> {} by adminId={}", userId, oldStatus, request.getStatus(), adminId);
+        // Publish Kafka event so notification-service sends in-app + email
+        if ("BANNED".equals(newStatus)) {
+            kafkaTemplate.send("user_banned", UserBannedEvent.builder()
+                    .userId(userId)
+                    .email(user.getEmail())
+                    .name(user.getName())
+                    .reason(request.getReason())
+                    .build());
+        }
+
+        log.info("[ADMIN] Changed status userId={} {} -> {} by adminId={}", userId, oldStatus, newStatus, adminId);
         return ResponseEntity.ok(toAdminResponse(user));
     }
 
@@ -149,6 +171,14 @@ public class AdminUserController {
         }
     }
 
+    private void updateAuthServiceStatus(String userId, String action) {
+        try {
+            restTemplate.put(authServiceUrl + "/auth/internal/users/" + userId + "/" + action, null);
+        } catch (Exception e) {
+            log.error("[ADMIN] Failed to {} user userId={} in auth-service: {}", action, userId, e.getMessage());
+        }
+    }
+
     private boolean isAdmin(String adminId, String role) {
         return adminId != null && !adminId.isBlank() && "ADMIN".equalsIgnoreCase(role);
     }
@@ -160,9 +190,10 @@ public class AdminUserController {
                 .email(user.getEmail())
                 .phone(user.getPhone())
                 .avatarUrl(user.getAvatarUrl())
-                .role(user.getRole())
-                .status(user.getStatus())
+                .role(user.getRole() != null ? user.getRole() : "USER")
+                .status(user.getStatus() != null ? user.getStatus() : "ACTIVE")
                 .statusReason(user.getStatusReason())
+                .createdAt(user.getCreatedAt())
                 .build();
     }
 }

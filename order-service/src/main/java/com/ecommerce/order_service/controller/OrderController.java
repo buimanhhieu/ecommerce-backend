@@ -45,7 +45,8 @@ public class OrderController {
     public ResponseEntity<Map<String, Object>> getAdminStats() {
         LocalDateTime startOfDay = LocalDate.now().atStartOfDay();
         LocalDateTime startOfMonth = LocalDate.now().withDayOfMonth(1).atStartOfDay();
-        Object[] row = orderRepository.adminStatsAggregate(startOfDay, startOfMonth);
+        List<Object[]> results = orderRepository.adminStatsAggregate(startOfDay, startOfMonth);
+        Object[] row = results.get(0);
         return ResponseEntity.ok(Map.of(
                 "totalOrders",    ((Number) row[0]).longValue(),
                 "totalRevenue",   row[1],
