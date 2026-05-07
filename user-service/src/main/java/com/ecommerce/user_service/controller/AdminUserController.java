@@ -49,7 +49,7 @@ public class AdminUserController {
                 "totalSellers", userRepository.countByRole("SELLER"),
                 "totalAdmins", userRepository.countByRole("ADMIN"),
                 "newUsersToday", userRepository.countByCreatedAtAfter(startOfToday),
-                "pendingSellerApplications", sellerApplicationRepository.countByStatus("PENDING")
+                "pendingApplications", sellerApplicationRepository.countByStatus("PENDING")
         ));
     }
 
