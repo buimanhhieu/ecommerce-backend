@@ -89,11 +89,25 @@ public class OrderController {
         return orderService.update(id, request);
     }
 
-    // SELLER hoặc ADMIN cập nhật trạng thái đơn hàng — được bảo vệ tại RoleAuthorizationFilter
+    // SELLER hoặc ADMIN cập nhật trạng thái giao hàng — được bảo vệ tại RoleAuthorizationFilter
     @PatchMapping("/{id}/status")
     public OrderResponse updateStatus(@PathVariable String id,
                                       @RequestParam String status) {
         return orderService.updateStatus(id, status);
+    }
+
+    // INTERNAL API: Cập nhật trạng thái thanh toán (từ payment-service)
+    @PatchMapping("/{id}/payment-status")
+    public OrderResponse updatePaymentStatus(@PathVariable String id,
+                                             @RequestParam String paymentStatus) {
+        return orderService.updatePaymentStatus(id, paymentStatus);
+    }
+
+    // User hủy đơn hàng của chính mình
+    @PatchMapping("/{id}/cancel")
+    public OrderResponse cancelOrder(@PathVariable String id,
+                                     @RequestHeader(value = "X-User-Id") String userId) {
+        return orderService.cancelOrder(id, userId);
     }
 
     @DeleteMapping("/{id}")

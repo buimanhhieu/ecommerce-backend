@@ -4,3 +4,12 @@ server:
 spring:
   application:
     name: payment-service
+
+stripe:
+  secret:
+    key: ${STRIPE_SECRET_KEY:sk_test_dummy}
+  webhook:
+    secret: ${STRIPE_WEBHOOK_SECRET:whsec_dummy}
+
+services:
+  order-url: ${ORDER_SERVICE_URL:http://localhost:8085}

@@ -149,6 +149,10 @@ services:
       - app-network
     ports:
       - "8086:8086"
+    environment:
+      - ORDER_SERVICE_URL=http://order-service:8085
+      - STRIPE_SECRET_KEY=${STRIPE_SECRET_KEY}
+      - STRIPE_WEBHOOK_SECRET=${STRIPE_WEBHOOK_SECRET}
 
   notification-service:
     build: ./notification-service

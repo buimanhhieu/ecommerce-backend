@@ -125,6 +125,47 @@ public class OrderServiceImpl implements OrderService {
     }
 
     @Override
+    @Transactional
+    public OrderResponse updatePaymentStatus(String id, String paymentStatus) {
+        Order order = repository.findById(id)
+                .orElseThrow(() -> new CustomException("Order not found", HttpStatus.NOT_FOUND));
+
+        List<String> validStatuses = List.of("PENDING", "PAID", "FAILED");
+        if (!validStatuses.contains(paymentStatus)) {
+            throw new CustomException("Invalid payment status: " + paymentStatus, HttpStatus.BAD_REQUEST);
+        }
+
+        order.setPaymentStatus(paymentStatus);
+        
+        // Cập nhật trạng thái đơn hàng nếu thanh toán thành công hoặc thất bại
+        if ("PAID".equals(paymentStatus) && "PENDING".equals(order.getStatus())) {
+            order.setStatus("CONFIRMED");
+        } else if ("FAILED".equals(paymentStatus)) {
+            order.setStatus("CANCELLED");
+        }
+
+        return mapToResponse(repository.save(order));
+    }
+
+    @Override
+    @Transactional
+    public OrderResponse cancelOrder(String id, String userId) {
+        Order order = repository.findById(id)
+                .orElseThrow(() -> new CustomException("Order not found", HttpStatus.NOT_FOUND));
+
+        if (!order.getUserId().equals(userId)) {
+            throw new CustomException("Access denied", HttpStatus.FORBIDDEN);
+        }
+
+        if (!"PENDING".equals(order.getStatus())) {
+            throw new CustomException("Only PENDING orders can be cancelled", HttpStatus.BAD_REQUEST);
+        }
+
+        order.setStatus("CANCELLED");
+        return mapToResponse(repository.save(order));
+    }
+
+    @Override
     public SellerStatsResponse getSellerStats(String sellerId) {
         LocalDateTime startOfDay = LocalDateTime.now().toLocalDate().atStartOfDay();
         Object[] row = repository.sellerStatsAggregate(sellerId, startOfDay);
@@ -221,6 +262,8 @@ public class OrderServiceImpl implements OrderService {
                 .userId(order.getUserId())
                 .totalPrice(order.getTotalPrice())
                 .status(order.getStatus())
+                .paymentMethod(order.getPaymentMethod())
+                .paymentStatus(order.getPaymentStatus())
                 .shippingAddress(addressResponse)
                 .items(itemsResponse)
                 .createdAt(order.getCreatedAt())

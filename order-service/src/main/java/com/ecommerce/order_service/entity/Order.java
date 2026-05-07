@@ -22,7 +22,11 @@ public class Order {
 
     private Double totalPrice;
 
-    private String status;
+    private String status; // PENDING, CONFIRMED, SHIPPING, DELIVERED, CANCELLED
+
+    private String paymentMethod; // COD, STRIPE
+    
+    private String paymentStatus; // PENDING, PAID, FAILED
 
     @Embedded
     private ShippingAddress shippingAddress;

@@ -28,10 +28,15 @@ class OrderPersistenceHandler {
 
     @Transactional
     public Order persist(OrderRequest request, String userId, double totalPrice, ShippingAddress address) {
+        String paymentMethod = request.getPaymentMethod() != null ? request.getPaymentMethod().toUpperCase() : "COD";
+        String paymentStatus = "STRIPE".equals(paymentMethod) ? "PENDING" : "PENDING"; // Both pending initially
+
         Order order = orderRepository.save(Order.builder()
                 .userId(userId)
                 .totalPrice(totalPrice)
                 .status("PENDING")
+                .paymentMethod(paymentMethod)
+                .paymentStatus(paymentStatus)
                 .shippingAddress(address)
                 .build());
 
