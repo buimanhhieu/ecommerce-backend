@@ -45,6 +45,12 @@ public class SellerApplicationServiceImpl implements SellerApplicationService {
         // Tên chủ TK ngân hàng phải khớp với tên CCCD (không phân biệt hoa thường)
         boolean bankNameMatch = req.getFullName().trim().equalsIgnoreCase(req.getBankHolder().trim());
 
+        // Tính ocrMatch server-side từ kết quả OCR do client gửi lại
+        Boolean ocrMatch = null;
+        if (req.getOcrFullName() != null && !req.getOcrFullName().isBlank()) {
+            ocrMatch = req.getFullName().trim().equalsIgnoreCase(req.getOcrFullName().trim());
+        }
+
         SellerApplication existing = applicationRepository.findByUserId(userId).orElse(null);
 
         SellerApplication application;
@@ -71,9 +77,9 @@ public class SellerApplicationServiceImpl implements SellerApplicationService {
             existing.setBankHolder(req.getBankHolder());
             existing.setBankBranch(req.getBankBranch());
             existing.setBankNameMatch(bankNameMatch);
-            existing.setOcrMatch(null);
-            existing.setOcrFullName(null);
-            existing.setOcrIdNumber(null);
+            existing.setOcrMatch(ocrMatch);
+            existing.setOcrFullName(req.getOcrFullName());
+            existing.setOcrIdNumber(req.getOcrIdNumber());
             existing.setRejectionReason(null);
             existing.setResubmitCount(existing.getResubmitCount() + 1);
             application = applicationRepository.save(existing);
@@ -101,6 +107,9 @@ public class SellerApplicationServiceImpl implements SellerApplicationService {
                     .bankHolder(req.getBankHolder())
                     .bankBranch(req.getBankBranch())
                     .bankNameMatch(bankNameMatch)
+                    .ocrFullName(req.getOcrFullName())
+                    .ocrIdNumber(req.getOcrIdNumber())
+                    .ocrMatch(ocrMatch)
                     .submittedIp(clientIp)
                     .build());
         }

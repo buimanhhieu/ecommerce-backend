@@ -28,6 +28,10 @@ spring:
         format_sql: true
         dialect: org.hibernate.dialect.PostgreSQLDialect
 
+fpt:
+  ai:
+    api-key: ${FPT_AI_API_KEY:}
+
 aws:
   region: us-east-1
   s3:

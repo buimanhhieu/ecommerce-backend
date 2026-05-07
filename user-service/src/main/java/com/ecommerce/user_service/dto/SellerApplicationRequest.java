@@ -63,4 +63,8 @@ public class SellerApplicationRequest {
     private String bankHolder;
 
     private String bankBranch;
+
+    // OCR results (returned by /ocr-cccd, sent back by frontend for server to store)
+    private String ocrFullName;
+    private String ocrIdNumber;
 }

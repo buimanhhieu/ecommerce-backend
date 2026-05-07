@@ -1,7 +1,9 @@
 package com.ecommerce.user_service.controller;
 
+import com.ecommerce.user_service.dto.OcrResult;
 import com.ecommerce.user_service.dto.SellerApplicationRequest;
 import com.ecommerce.user_service.dto.SellerApplicationResponse;
+import com.ecommerce.user_service.service.OcrService;
 import com.ecommerce.user_service.service.S3Service;
 import com.ecommerce.user_service.service.SellerApplicationService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -21,6 +23,7 @@ public class SellerApplicationController {
 
     private final SellerApplicationService sellerApplicationService;
     private final S3Service s3Service;
+    private final OcrService ocrService;
 
     @PostMapping
     public ResponseEntity<SellerApplicationResponse> submit(
@@ -42,6 +45,20 @@ public class SellerApplicationController {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         }
         return ResponseEntity.ok(sellerApplicationService.getMyApplication(userId));
+    }
+
+    @PostMapping("/ocr-cccd")
+    public ResponseEntity<OcrResult> ocrCccd(
+            @RequestHeader(value = "X-User-Id", required = false) String userId,
+            @RequestBody Map<String, String> body) {
+        if (userId == null || userId.isBlank()) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+        String imageUrl = body.get("imageUrl");
+        if (imageUrl == null || imageUrl.isBlank()) {
+            return ResponseEntity.badRequest().build();
+        }
+        return ResponseEntity.ok(ocrService.extractCccdInfo(imageUrl));
     }
 
     @PostMapping("/upload-kyc-image")
