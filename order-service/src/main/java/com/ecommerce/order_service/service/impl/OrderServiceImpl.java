@@ -168,11 +168,22 @@ public class OrderServiceImpl implements OrderService {
     @Override
     public SellerStatsResponse getSellerStats(String sellerId) {
         LocalDateTime startOfDay = LocalDateTime.now().toLocalDate().atStartOfDay();
-        Object[] row = repository.sellerStatsAggregate(sellerId, startOfDay);
+        Object result = repository.sellerStatsAggregate(sellerId, startOfDay);
+        
+        Object[] row;
+        if (result instanceof Object[] arr && arr.length > 0 && arr[0] instanceof Object[]) {
+            row = (Object[]) arr[0];
+        } else if (result instanceof Object[] arr) {
+            row = arr;
+        } else if (result instanceof List<?> list && !list.isEmpty()) {
+            row = (Object[]) list.get(0);
+        } else {
+            row = new Object[]{0L, 0.0, 0L};
+        }
 
-        long total = row[0] instanceof Number n ? n.longValue() : 0L;
-        double revenue = row[1] instanceof Number n ? n.doubleValue() : 0.0;
-        long newToday = row[2] instanceof Number n ? n.longValue() : 0L;
+        long total = row.length > 0 && row[0] instanceof Number n ? n.longValue() : 0L;
+        double revenue = row.length > 1 && row[1] instanceof Number n ? n.doubleValue() : 0.0;
+        long newToday = row.length > 2 && row[2] instanceof Number n ? n.longValue() : 0L;
 
         long activeProducts = 0;
         try {
