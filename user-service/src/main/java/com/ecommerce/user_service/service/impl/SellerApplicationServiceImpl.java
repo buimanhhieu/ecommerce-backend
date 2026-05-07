@@ -12,6 +12,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.text.Normalizer;
+
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -42,13 +44,13 @@ public class SellerApplicationServiceImpl implements SellerApplicationService {
             throw new IllegalStateException("TAX_CODE_BLACKLISTED");
         }
 
-        // Tên chủ TK ngân hàng phải khớp với tên CCCD (không phân biệt hoa thường)
-        boolean bankNameMatch = req.getFullName().trim().equalsIgnoreCase(req.getBankHolder().trim());
+        // So sánh sau khi chuẩn hoá: bỏ dấu, viết hoa, bỏ khoảng trắng thừa
+        boolean bankNameMatch = normalize(req.getFullName()).equals(normalize(req.getBankHolder()));
 
         // Tính ocrMatch server-side từ kết quả OCR do client gửi lại
         Boolean ocrMatch = null;
         if (req.getOcrFullName() != null && !req.getOcrFullName().isBlank()) {
-            ocrMatch = req.getFullName().trim().equalsIgnoreCase(req.getOcrFullName().trim());
+            ocrMatch = normalize(req.getFullName()).equals(normalize(req.getOcrFullName()));
         }
 
         SellerApplication existing = applicationRepository.findByUserId(userId).orElse(null);
@@ -123,6 +125,18 @@ public class SellerApplicationServiceImpl implements SellerApplicationService {
         SellerApplication app = applicationRepository.findByUserId(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("No application found for user: " + userId));
         return toResponse(app);
+    }
+
+    // Chuẩn hoá tên: bỏ dấu tiếng Việt, viết hoa, bỏ khoảng trắng thừa
+    // "Bùi Mạnh Hiếu" → "BUI MANH HIEU", "BUI MANH HIEU" → "BUI MANH HIEU"
+    private String normalize(String s) {
+        if (s == null) return "";
+        String replaced = s.trim()
+                .replace('đ', 'd').replace('Đ', 'D');
+        String decomposed = Normalizer.normalize(replaced, Normalizer.Form.NFD);
+        return decomposed.replaceAll("\\p{InCombiningDiacriticalMarks}", "")
+                .replaceAll("\\s+", " ")
+                .toUpperCase();
     }
 
     private SellerApplicationResponse toResponse(SellerApplication app) {
