@@ -72,12 +72,11 @@ public class AdminUserController {
 
     @PatchMapping("/{userId}/role")
     public ResponseEntity<AdminUserResponse> changeRole(
-            @RequestHeader(value = "X-Role", defaultValue = "") String role,
+            @RequestHeader(value = "X-Role", defaultValue = "") String xRole,
             @RequestHeader(value = "X-User-Id", required = false) String adminId,
             @PathVariable String userId,
-            @RequestBody Map<String, String> body) {
-        if (!isAdmin(adminId, role)) return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
-        String newRole = body.get("role");
+            @RequestParam("role") String newRole) {
+        if (!isAdmin(adminId, xRole)) return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         if (newRole == null || !List.of("USER", "SELLER", "ADMIN").contains(newRole.toUpperCase())) {
             return ResponseEntity.badRequest().build();
         }
