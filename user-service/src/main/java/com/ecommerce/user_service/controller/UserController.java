@@ -35,10 +35,11 @@ public class UserController {
     public ResponseEntity<UserResponse> getProfile(
             Principal principal,
             @RequestHeader(value = "X-User-Id", required = false) String headerUserId,
-            @RequestHeader(value = "X-User-Email", required = false) String headerEmail) {
+            @RequestHeader(value = "X-User-Email", required = false) String headerEmail,
+            @RequestHeader(value = "X-Role", required = false) String headerRole) {
         String userId = resolveUserId(principal, headerUserId);
         if (userId == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
-        return ResponseEntity.ok(userService.getProfile(userId, headerEmail));
+        return ResponseEntity.ok(userService.getProfile(userId, headerEmail, headerRole));
     }
 
     @GetMapping("/search")

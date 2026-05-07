@@ -10,7 +10,7 @@ import java.util.List;
 
 public interface UserService {
 
-    UserResponse getProfile(String userId, String email);
+    UserResponse getProfile(String userId, String email, String role);
 
     UserResponse getProfileById(String userId);
 

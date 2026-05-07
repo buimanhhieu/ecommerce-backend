@@ -34,4 +34,16 @@ public class User {
 
     @Column(name = "email", unique = true)
     private String email;
+
+    @Column(name = "role", length = 20)
+    @Builder.Default
+    private String role = "USER";
+
+    // ACTIVE, BANNED
+    @Column(name = "status", length = 20)
+    @Builder.Default
+    private String status = "ACTIVE";
+
+    @Column(name = "status_reason", columnDefinition = "TEXT")
+    private String statusReason;
 }

@@ -32,12 +32,18 @@ public class UserServiceImpl implements UserService {
 
     @Override
     @Transactional
-    public UserResponse getProfile(String userId, String email) {
+    public UserResponse getProfile(String userId, String email, String role) {
         User user = getUserOrCreate(userId);
+        boolean dirty = false;
         if (email != null && !email.isBlank() && (user.getEmail() == null || user.getEmail().isBlank())) {
             user.setEmail(email);
-            user = userRepository.save(user);
+            dirty = true;
         }
+        if (role != null && !role.isBlank() && !role.equals(user.getRole())) {
+            user.setRole(role);
+            dirty = true;
+        }
+        if (dirty) user = userRepository.save(user);
         return mapToUserResponse(user);
     }
 
