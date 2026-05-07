@@ -89,6 +89,13 @@ public class HistoryService {
         conversationRepository.deleteByUserId(userId);
     }
 
+    public List<AIMessage> getConversationMessages(String conversationId, String userId) {
+        return conversationRepository.findById(conversationId)
+                .filter(c -> c.getUserId().equals(userId))
+                .map(c -> messageRepository.findByConversationIdOrderByCreatedAtAsc(conversationId))
+                .orElse(List.of());
+    }
+
     public String newConversationId(String userId) {
         return "AI#" + userId + "#" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
     }

@@ -55,6 +55,13 @@ public class AIChatController {
         return ResponseEntity.ok(historyService.getUserConversations(userId));
     }
 
+    @GetMapping("/history/{conversationId}")
+    public ResponseEntity<List<com.ecommerce.ai_service.entity.AIMessage>> getConversationMessages(
+            @PathVariable String conversationId,
+            @RequestHeader("X-User-Id") String userId) {
+        return ResponseEntity.ok(historyService.getConversationMessages(conversationId, userId));
+    }
+
     @DeleteMapping("/history")
     public ResponseEntity<Void> deleteHistory(
             @RequestHeader("X-User-Id") String userId) {

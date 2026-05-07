@@ -54,33 +54,43 @@ const searchUserByEmail = async (email) => {
   }
 };
 
+const hasDeleted = (record, userId) =>
+  !!(record && (record.deletedBy || []).includes(userId));
+
 /**
  * Get or create a conversation between two users.
- * Priority: existing DIRECT → existing PRODUCT (reuse, avoid duplicates) → create new DIRECT.
+ * If either participant has deleted their copy of an existing conversation,
+ * a fresh DIRECT conversation is created instead of reusing the deleted one.
  */
 const getOrCreateDirectConversation = async (user1Id, user2Id) => {
-  // 1. Existing DIRECT conversation
+  // 1. Existing DIRECT from user1's view (already excludes convs user1 deleted)
   let conv = await conversationModel.findExistingDirectConversation(user1Id, user2Id);
-  if (conv) return conv;
-  conv = await conversationModel.findExistingDirectConversation(user2Id, user1Id);
-  if (conv) return conv;
+  if (conv) {
+    const peer = await conversationModel.getUserConversationRecord(user2Id, conv.conversationId);
+    if (!hasDeleted(peer, user2Id)) return conv;
+  }
 
-  // 2. Reuse existing PRODUCT conversation (buyer→seller direction)
+  // 2. Existing DIRECT from user2's view — only reuse if user1 hasn't deleted their copy
+  conv = await conversationModel.findExistingDirectConversation(user2Id, user1Id);
+  if (conv) {
+    const self = await conversationModel.getUserConversationRecord(user1Id, conv.conversationId);
+    if (!hasDeleted(self, user1Id)) return conv;
+  }
+
+  // 3. Reuse existing PRODUCT conversation (buyer→seller direction)
   const user1Convs = await conversationModel.getConversationsByUser(user1Id);
   const productAsUser1 = user1Convs.find((c) => c.sellerId === user2Id);
   if (productAsUser1) return productAsUser1;
 
-  // 3. Reuse existing PRODUCT conversation (seller→buyer direction — user2 is buyer)
+  // 4. Reuse existing PRODUCT conversation (seller→buyer direction — user2 is buyer)
   const user2Convs = await conversationModel.getConversationsByUser(user2Id);
   const productAsUser2 = user2Convs.find((c) => c.sellerId === user1Id);
   if (productAsUser2) {
-    // Return from user1's perspective if the record exists
     const user1Record = user1Convs.find((c) => c.conversationId === productAsUser2.conversationId);
     if (user1Record) return user1Record;
-    // user1 has no record yet for this conv (seller side) — create DIRECT instead
   }
 
-  // 4. No existing conversation — create new DIRECT
+  // 5. No usable existing conversation — create new DIRECT
   return conversationModel.createDirectConversation(user1Id, user2Id);
 };
 

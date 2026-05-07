@@ -8,5 +8,6 @@ import java.util.List;
 
 public interface AIMessageRepository extends JpaRepository<AIMessage, String> {
     List<AIMessage> findByConversationIdOrderByCreatedAtAsc(String conversationId, Pageable pageable);
+    List<AIMessage> findByConversationIdOrderByCreatedAtAsc(String conversationId);
     void deleteByConversationId(String conversationId);
 }
