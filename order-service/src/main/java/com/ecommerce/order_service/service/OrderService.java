@@ -25,6 +25,10 @@ public interface OrderService {
 
     OrderResponse updateStatus(String id, String status);
 
+    OrderResponse shipOrder(String id, String sellerId);
+
+    OrderResponse confirmDelivery(String id, String buyerId);
+
     OrderResponse cancelOrder(String id, String userId);
 
     OrderResponse updatePaymentStatus(String id, String paymentStatus);

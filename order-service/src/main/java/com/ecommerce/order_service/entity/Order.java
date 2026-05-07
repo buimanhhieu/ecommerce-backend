@@ -2,6 +2,7 @@ package com.ecommerce.order_service.entity;
 
 import jakarta.persistence.*;
 import lombok.*;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -27,6 +28,11 @@ public class Order {
     private String paymentMethod; // COD, STRIPE
     
     private String paymentStatus; // PENDING, PAID, FAILED
+
+    private String trackingNumber;
+    private String shippingProvider;
+    private LocalDate estimatedDeliveryDate;
+    private LocalDateTime deliveredAt;
 
     @Embedded
     private ShippingAddress shippingAddress;

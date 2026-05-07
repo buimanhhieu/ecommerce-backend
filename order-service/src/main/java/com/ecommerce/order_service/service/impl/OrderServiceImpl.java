@@ -166,6 +166,52 @@ public class OrderServiceImpl implements OrderService {
     }
 
     @Override
+    @Transactional
+    public OrderResponse shipOrder(String id, String sellerId) {
+        Order order = repository.findById(id)
+                .orElseThrow(() -> new CustomException("Order not found", HttpStatus.NOT_FOUND));
+
+        boolean isSellerOrder = order.getItems().stream().anyMatch(i -> sellerId.equals(i.getSellerId()));
+        if (!isSellerOrder) {
+            throw new CustomException("Access denied", HttpStatus.FORBIDDEN);
+        }
+
+        if (!"CONFIRMED".equals(order.getStatus())) {
+            throw new CustomException("Only CONFIRMED orders can be shipped", HttpStatus.BAD_REQUEST);
+        }
+
+        order.setStatus("SHIPPING");
+        order.setTrackingNumber("ZORA-GHN-" + java.util.UUID.randomUUID().toString().substring(0, 8).toUpperCase());
+        order.setShippingProvider("Giao Hàng Nhanh");
+        order.setEstimatedDeliveryDate(java.time.LocalDate.now().plusDays(3));
+
+        return mapToResponse(repository.save(order));
+    }
+
+    @Override
+    @Transactional
+    public OrderResponse confirmDelivery(String id, String buyerId) {
+        Order order = repository.findById(id)
+                .orElseThrow(() -> new CustomException("Order not found", HttpStatus.NOT_FOUND));
+
+        if (!order.getUserId().equals(buyerId)) {
+            throw new CustomException("Access denied", HttpStatus.FORBIDDEN);
+        }
+
+        if (!"SHIPPING".equals(order.getStatus())) {
+            throw new CustomException("Only SHIPPING orders can be delivered", HttpStatus.BAD_REQUEST);
+        }
+
+        order.setStatus("DELIVERED");
+        order.setDeliveredAt(LocalDateTime.now());
+        if ("COD".equals(order.getPaymentMethod()) && !"PAID".equals(order.getPaymentStatus())) {
+            order.setPaymentStatus("PAID");
+        }
+
+        return mapToResponse(repository.save(order));
+    }
+
+    @Override
     public SellerStatsResponse getSellerStats(String sellerId) {
         LocalDateTime startOfDay = LocalDateTime.now().toLocalDate().atStartOfDay();
         Object result = repository.sellerStatsAggregate(sellerId, startOfDay);
@@ -275,6 +321,10 @@ public class OrderServiceImpl implements OrderService {
                 .status(order.getStatus())
                 .paymentMethod(order.getPaymentMethod())
                 .paymentStatus(order.getPaymentStatus())
+                .trackingNumber(order.getTrackingNumber())
+                .shippingProvider(order.getShippingProvider())
+                .estimatedDeliveryDate(order.getEstimatedDeliveryDate())
+                .deliveredAt(order.getDeliveredAt())
                 .shippingAddress(addressResponse)
                 .items(itemsResponse)
                 .createdAt(order.getCreatedAt())
