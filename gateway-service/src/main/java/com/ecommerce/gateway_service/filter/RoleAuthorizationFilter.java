@@ -49,8 +49,8 @@ public class RoleAuthorizationFilter implements GlobalFilter, Ordered {
             }
         }
 
-        // Only ADMIN can access admin endpoints
-        if (path.startsWith("/api/users/admin/")) {
+        // Only ADMIN can access admin endpoints across all services
+        if (path.startsWith("/api/users/admin/") || path.startsWith("/api/orders/admin/") || path.startsWith("/api/products/admin/")) {
             if (!"ADMIN".equals(role)) {
                 logger.warn("User with role {} is forbidden from admin endpoint {} {}", role, method, path);
                 throw new RuntimeException("FORBIDDEN");
