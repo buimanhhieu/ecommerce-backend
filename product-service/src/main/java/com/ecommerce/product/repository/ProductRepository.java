@@ -66,4 +66,7 @@ public interface ProductRepository extends JpaRepository<Product, String> {
             Pageable pageable
     );
 
+    long countByStatus(ProductStatus status);
+
+    long countByCreatedAtAfter(java.time.LocalDate since);
 }

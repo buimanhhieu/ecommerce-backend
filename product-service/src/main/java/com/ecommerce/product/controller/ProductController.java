@@ -3,6 +3,8 @@ package com.ecommerce.product.controller;
 import com.ecommerce.product.dto.request.ProductCreateRequest;
 import com.ecommerce.product.dto.request.ProductUpdateRequest;
 import com.ecommerce.product.dto.response.ProductResponse;
+import com.ecommerce.product.entity.ProductStatus;
+import com.ecommerce.product.repository.ProductRepository;
 import com.ecommerce.product.service.ProductService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -15,7 +17,9 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/products")
@@ -23,6 +27,17 @@ import java.util.List;
 public class ProductController {
 
     private final ProductService productService;
+    private final ProductRepository productRepository;
+
+    @GetMapping("/admin/stats")
+    public ResponseEntity<Map<String, Object>> getAdminStats() {
+        return ResponseEntity.ok(Map.of(
+                "totalProducts",    productRepository.count(),
+                "activeProducts",   productRepository.countByStatus(ProductStatus.ACTIVE),
+                "disabledProducts", productRepository.countByStatus(ProductStatus.DISABLED),
+                "newProductsToday", productRepository.countByCreatedAtAfter(LocalDate.now().minusDays(1))
+        ));
+    }
 
     /**
      * POST /api/products
