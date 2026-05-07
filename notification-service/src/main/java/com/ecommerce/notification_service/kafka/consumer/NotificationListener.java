@@ -6,6 +6,7 @@ import com.ecommerce.notification_service.kafka.event.OrderCreatedEvent;
 import com.ecommerce.notification_service.kafka.event.OrderShippedEvent;
 import com.ecommerce.notification_service.kafka.event.PaymentSuccessEvent;
 import com.ecommerce.notification_service.kafka.event.ProductCreatedEvent;
+import com.ecommerce.notification_service.kafka.event.SellerApplicationDecidedEvent;
 import com.ecommerce.notification_service.service.NotificationService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -73,6 +74,27 @@ public class NotificationListener {
                         .message("Đơn hàng #" + event.getOrderId() +
                                 " đang được giao bởi " + event.getCarrier() +
                                 ". Mã vận đơn: " + event.getShippingCode())
+                        .build()
+        );
+    }
+
+    @KafkaListener(topics = "seller_application_decided", groupId = "notification-group")
+    public void onSellerApplicationDecided(SellerApplicationDecidedEvent event) {
+        log.info("[KAFKA] Seller application decided: userId={} status={}", event.getUserId(), event.getStatus());
+        boolean approved = "APPROVED".equals(event.getStatus());
+        notificationService.createAndSaveNotification(
+                NotificationRequest.builder()
+                        .userId(event.getUserId())
+                        .type(approved
+                                ? NotificationType.SELLER_APPLICATION_APPROVED
+                                : NotificationType.SELLER_APPLICATION_REJECTED)
+                        .title(approved
+                                ? "Đơn đăng ký Seller đã được duyệt!"
+                                : "Đơn đăng ký Seller chưa được chấp thuận")
+                        .message(approved
+                                ? "Shop \"" + event.getShopName() + "\" của bạn đã được duyệt. Bắt đầu đăng sản phẩm ngay!"
+                                : "Đơn đăng ký shop \"" + event.getShopName() + "\" bị từ chối. Lý do: "
+                                        + (event.getReason() != null ? event.getReason() : "Không đáp ứng yêu cầu"))
                         .build()
         );
     }
