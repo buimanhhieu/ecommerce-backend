@@ -147,6 +147,7 @@ public class AdminProductController {
                 .status(p.getStatus())
                 .ratingAvg(p.getRatingAvg())
                 .ratingCount(p.getRatingCount())
+                .soldCount(p.getSoldCount() != null ? p.getSoldCount() : 0)
                 .discountPercent(p.getDiscountPercent())
                 .verified(p.getVerified())
                 .createdAt(p.getCreatedAt())

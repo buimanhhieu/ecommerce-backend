@@ -26,6 +26,7 @@ public class ProductResponse {
     private List<VariantResponse> variants;
     private BigDecimal ratingAvg;
     private Integer ratingCount;
+    private Integer soldCount;
     private Integer discountPercent;
     private Boolean verified;
     private ProductStatus status;

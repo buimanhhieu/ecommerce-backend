@@ -54,6 +54,10 @@ public class Product {
     @Column(name = "rating_count")
     private Integer ratingCount;
 
+    @Column(name = "sold_count", nullable = false)
+    @Builder.Default
+    private Integer soldCount = 0;
+
     @Column(name = "discount_percent")
     private Integer discountPercent;
 
