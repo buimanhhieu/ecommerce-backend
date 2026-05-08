@@ -4,6 +4,7 @@ import com.ecommerce.notification_service.dto.request.NotificationRequest;
 import com.ecommerce.notification_service.entity.NotificationType;
 import com.ecommerce.notification_service.kafka.event.OrderCreatedEvent;
 import com.ecommerce.notification_service.kafka.event.OrderShippedEvent;
+import com.ecommerce.notification_service.kafka.event.OrderStatusChangedEvent;
 import com.ecommerce.notification_service.kafka.event.PaymentSuccessEvent;
 import com.ecommerce.notification_service.kafka.event.ProductCreatedEvent;
 import com.ecommerce.notification_service.kafka.event.SellerApplicationDecidedEvent;
@@ -62,6 +63,44 @@ public class NotificationListener {
                         .type(NotificationType.PAYMENT_SUCCESS)
                         .title("Thanh toán thành công!")
                         .message("Đơn hàng #" + event.getOrderId() + " đã được thanh toán " + event.getAmount() + " VND qua " + event.getMethod() + ".")
+                        .build()
+        );
+    }
+
+    // Lắng nghe sự kiện seller cập nhật trạng thái đơn hàng
+    @KafkaListener(topics = "order_update", groupId = "notification-group")
+    public void onOrderStatusChanged(OrderStatusChangedEvent event) {
+        log.info("📋 [KAFKA] Trạng thái đơn hàng thay đổi: {} -> {}", event.getOrderId(), event.getStatus());
+        String title;
+        String message;
+        NotificationType type = NotificationType.ORDER_UPDATE;
+
+        switch (event.getStatus()) {
+            case "CONFIRMED" -> {
+                title = "Đơn hàng đã được xác nhận!";
+                message = "Người bán đã xác nhận đơn hàng #" + event.getOrderId().substring(0, 8).toUpperCase() + ". Đơn hàng đang được chuẩn bị.";
+            }
+            case "SHIPPING" -> {
+                title = "Đơn hàng đang được giao!";
+                message = "Đơn hàng #" + event.getOrderId().substring(0, 8).toUpperCase() + " đã được giao cho đơn vị vận chuyển.";
+            }
+            case "DELIVERED" -> {
+                title = "Đơn hàng đã giao thành công!";
+                message = "Đơn hàng #" + event.getOrderId().substring(0, 8).toUpperCase() + " đã được giao. Cảm ơn bạn đã mua hàng tại ZORA!";
+            }
+            case "CANCELLED" -> {
+                title = "Đơn hàng đã bị hủy";
+                message = "Đơn hàng #" + event.getOrderId().substring(0, 8).toUpperCase() + " đã bị hủy.";
+            }
+            default -> { return; }
+        }
+
+        notificationService.createAndSaveNotification(
+                NotificationRequest.builder()
+                        .userId(event.getUserId())
+                        .type(type)
+                        .title(title)
+                        .message(message)
                         .build()
         );
     }
