@@ -219,6 +219,7 @@ public class ProductServiceImpl implements ProductService {
                 .variants(variants)
                 .ratingAvg(product.getRatingAvg())
                 .ratingCount(product.getRatingCount())
+                .soldCount(product.getSoldCount() != null ? product.getSoldCount() : 0)
                 .discountPercent(product.getDiscountPercent())
                 .verified(product.getVerified())
                 .status(product.getStatus())

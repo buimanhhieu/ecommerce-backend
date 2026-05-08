@@ -68,7 +68,7 @@ public interface ProductRepository extends JpaRepository<Product, String> {
     );
 
     @Modifying
-    @Query("UPDATE Product p SET p.stock = p.stock - :qty WHERE p.id = :id AND p.stock >= :qty")
+    @Query("UPDATE Product p SET p.stock = p.stock - :qty, p.soldCount = p.soldCount + :qty WHERE p.id = :id AND p.stock >= :qty")
     int decrementStockAtomic(@Param("id") String id, @Param("qty") int qty);
 
     // Admin: list tất cả sản phẩm bất kể status, hỗ trợ filter
