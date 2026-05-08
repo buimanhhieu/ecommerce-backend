@@ -23,6 +23,10 @@ public class Order {
 
     private Double totalPrice;
 
+    private Double shippingFee;
+    
+    private Double discount;
+
     private String status; // PENDING, CONFIRMED, SHIPPING, DELIVERED, CANCELLED
 
     private String paymentMethod; // COD, STRIPE

@@ -10,11 +10,13 @@ import java.util.List;
 @Component
 public class OrderCalculator {
 
-    public double calculateTotal(List<OrderItemRequest> items) {
+    public double calculateTotal(List<OrderItemRequest> items, Double shippingFee, Double discount) {
         if (items == null) return 0;
-        return items.stream()
+        double itemsTotal = items.stream()
                 .mapToDouble(i -> i.getPrice() * i.getQuantity())
                 .sum();
+        double total = itemsTotal + (shippingFee != null ? shippingFee : 0.0) - (discount != null ? discount : 0.0);
+        return Math.max(0, total);
     }
 
     public ShippingAddress buildAddress(ShippingAddressRequest req) {

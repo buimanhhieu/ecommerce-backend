@@ -46,7 +46,7 @@ public class OrderServiceImpl implements OrderService {
         orderValidator.validateStock(request);
 
         // 2. Pure calculations — no I/O
-        double totalPrice = orderCalculator.calculateTotal(request.getItems());
+        double totalPrice = orderCalculator.calculateTotal(request.getItems(), request.getShippingFee(), request.getDiscount());
         ShippingAddress address = orderCalculator.buildAddress(request.getShippingAddress());
 
         // 3. Atomic DB write: order + items + outbox event (single transaction, NO HTTP)
@@ -94,7 +94,9 @@ public class OrderServiceImpl implements OrderService {
             order.setShippingAddress(orderCalculator.buildAddress(request.getShippingAddress()));
         }
         if (request.getItems() != null && !request.getItems().isEmpty()) {
-            order.setTotalPrice(orderCalculator.calculateTotal(request.getItems()));
+            order.setTotalPrice(orderCalculator.calculateTotal(request.getItems(), request.getShippingFee(), request.getDiscount()));
+            if (request.getShippingFee() != null) order.setShippingFee(request.getShippingFee());
+            if (request.getDiscount() != null) order.setDiscount(request.getDiscount());
         }
 
         return mapToResponse(repository.save(order));
@@ -295,6 +297,7 @@ public class OrderServiceImpl implements OrderService {
                         .quantity(item.getQuantity())
                         .price(item.getPrice())
                         .variantId(item.getVariantId())
+                        .sellerId(item.getSellerId())
                         .subtotal(item.getSubtotal())
                         .build())
                 .toList()
@@ -318,6 +321,8 @@ public class OrderServiceImpl implements OrderService {
                 .id(order.getId())
                 .userId(order.getUserId())
                 .totalPrice(order.getTotalPrice())
+                .shippingFee(order.getShippingFee())
+                .discount(order.getDiscount())
                 .status(order.getStatus())
                 .paymentMethod(order.getPaymentMethod())
                 .paymentStatus(order.getPaymentStatus())

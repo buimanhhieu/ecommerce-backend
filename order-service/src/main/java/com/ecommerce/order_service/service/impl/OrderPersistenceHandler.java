@@ -34,6 +34,8 @@ class OrderPersistenceHandler {
         Order order = orderRepository.save(Order.builder()
                 .userId(userId)
                 .totalPrice(totalPrice)
+                .shippingFee(request.getShippingFee())
+                .discount(request.getDiscount())
                 .status("PENDING")
                 .paymentMethod(paymentMethod)
                 .paymentStatus(paymentStatus)

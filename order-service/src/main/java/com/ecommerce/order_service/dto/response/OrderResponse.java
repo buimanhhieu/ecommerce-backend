@@ -17,6 +17,10 @@ public class OrderResponse {
 
     private Double totalPrice;
 
+    private Double shippingFee;
+    
+    private Double discount;
+
     private String status;
 
     private String paymentMethod;
