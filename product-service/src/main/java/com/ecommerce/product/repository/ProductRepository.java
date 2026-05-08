@@ -71,6 +71,25 @@ public interface ProductRepository extends JpaRepository<Product, String> {
     @Query("UPDATE Product p SET p.stock = p.stock - :qty WHERE p.id = :id AND p.stock >= :qty")
     int decrementStockAtomic(@Param("id") String id, @Param("qty") int qty);
 
+    // Admin: list tất cả sản phẩm bất kể status, hỗ trợ filter
+    @Query(value = "SELECT p FROM Product p JOIN FETCH p.category c WHERE " +
+           "(COALESCE(:keyword, '') = '' OR UPPER(p.name) LIKE UPPER(CONCAT('%', :keyword, '%'))) AND " +
+           "(COALESCE(:categoryId, '') = '' OR c.id = :categoryId) AND " +
+           "(COALESCE(:sellerId, '') = '' OR p.sellerId = :sellerId) AND " +
+           "(:status IS NULL OR p.status = :status)",
+           countQuery = "SELECT COUNT(p) FROM Product p JOIN p.category c WHERE " +
+           "(COALESCE(:keyword, '') = '' OR UPPER(p.name) LIKE UPPER(CONCAT('%', :keyword, '%'))) AND " +
+           "(COALESCE(:categoryId, '') = '' OR c.id = :categoryId) AND " +
+           "(COALESCE(:sellerId, '') = '' OR p.sellerId = :sellerId) AND " +
+           "(:status IS NULL OR p.status = :status)")
+    Page<Product> adminSearchProducts(
+            @Param("keyword") String keyword,
+            @Param("categoryId") String categoryId,
+            @Param("sellerId") String sellerId,
+            @Param("status") ProductStatus status,
+            Pageable pageable
+    );
+
     long countByStatus(ProductStatus status);
 
     long countByCreatedAtAfter(java.time.LocalDate since);
