@@ -12,9 +12,9 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
-import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 
@@ -29,6 +29,7 @@ public class AdminProductController {
 
     // Danh sách toàn bộ sản phẩm (mọi status), hỗ trợ filter
     @GetMapping("/products")
+    @Transactional(readOnly = true)
     public Page<ProductResponse> listAll(
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String categoryId,
@@ -73,6 +74,7 @@ public class AdminProductController {
 
     // Lấy chi tiết sản phẩm (dùng endpoint hiện có GET /products/{id}, endpoint này dự phòng)
     @GetMapping("/products/{id}")
+    @Transactional(readOnly = true)
     public ResponseEntity<ProductResponse> getDetail(@PathVariable String id) {
         Product product = productRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Sản phẩm không tồn tại: " + id));
