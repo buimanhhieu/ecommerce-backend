@@ -5,6 +5,8 @@ import com.ecommerce.order_service.component.OrderCalculator;
 import com.ecommerce.order_service.component.OrderValidator;
 import com.ecommerce.order_service.dto.request.OrderRequest;
 import com.ecommerce.order_service.dto.response.*;
+import com.ecommerce.order_service.kafka.event.OrderStatusChangedEvent;
+import com.ecommerce.order_service.kafka.producer.OrderEventProducer;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import com.ecommerce.order_service.entity.Order;
@@ -36,6 +38,7 @@ public class OrderServiceImpl implements OrderService {
     private final CartClient cartClient;
     private final OrderPersistenceHandler persistenceHandler;
     private final RestTemplate restTemplate;
+    private final OrderEventProducer orderEventProducer;
 
     @Value("${services.product-url}")
     private String productServiceUrl;
@@ -123,7 +126,18 @@ public class OrderServiceImpl implements OrderService {
         }
 
         order.setStatus(status);
-        return mapToResponse(repository.save(order));
+        OrderResponse response = mapToResponse(repository.save(order));
+
+        // Notify buyer when seller changes order status
+        orderEventProducer.sendOrderStatusChangedEvent(
+                OrderStatusChangedEvent.builder()
+                        .orderId(order.getId())
+                        .userId(order.getUserId())
+                        .status(status)
+                        .build()
+        );
+
+        return response;
     }
 
     @Override
