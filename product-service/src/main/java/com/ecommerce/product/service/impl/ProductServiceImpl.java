@@ -150,7 +150,6 @@ public class ProductServiceImpl implements ProductService {
 
     @Override
     @Transactional(readOnly = true)
-    @Cacheable(value = "products", key = "{#keyword, #categoryId, #sellerId, #minPrice, #maxPrice, #pageable.pageNumber, #pageable.pageSize, #pageable.sort}")
     public Page<ProductResponse> filterAndSearchProducts(String keyword, String categoryId, String sellerId, Double minPrice, Double maxPrice, Pageable pageable) {
         log.info("Tìm kiếm sản phẩm với keyword: {}, categoryId: {}, sellerId: {}, price: {} - {}", keyword, categoryId, sellerId, minPrice, maxPrice);
 
