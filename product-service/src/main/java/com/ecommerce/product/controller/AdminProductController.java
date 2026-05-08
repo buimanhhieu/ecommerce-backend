@@ -88,7 +88,7 @@ public class AdminProductController {
         return rates.stream().map(r -> {
             String categoryName = categoryRepository.findById(r.getCategoryId())
                     .map(c -> c.getName()).orElse("Không tìm thấy");
-            return Map.of(
+            return Map.<String, Object>of(
                     "categoryId", r.getCategoryId(),
                     "categoryName", categoryName,
                     "rate", r.getRate(),
@@ -114,7 +114,7 @@ public class AdminProductController {
                 .rate(rate)
                 .build();
         commissionRateRepository.save(commissionRate);
-        return ResponseEntity.ok(Map.of("categoryId", categoryId, "rate", rate));
+        return ResponseEntity.ok(Map.<String, Object>of("categoryId", categoryId, "rate", rate));
     }
 
     // Lấy tất cả danh mục kèm tỉ lệ hoa hồng (dùng cho form setting)
