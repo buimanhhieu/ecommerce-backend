@@ -102,4 +102,58 @@ public interface OrderRepository extends JpaRepository<Order, String> {
         LIMIT :limit
         """, nativeQuery = true)
     List<Object[]> topProducts(@Param("sellerId") String sellerId, @Param("limit") int limit);
+
+    // Admin: doanh thu theo ngày (chỉ đơn DELIVERED)
+    @Query(value = """
+        SELECT TO_CHAR(o.created_at, 'DD/MM/YYYY') AS label,
+               DATE(o.created_at) AS sort_date,
+               COALESCE(SUM(o.total_price), 0) AS revenue,
+               COUNT(o.id) AS order_count
+        FROM orders o
+        WHERE o.status = 'DELIVERED'
+          AND o.created_at >= :since
+        GROUP BY TO_CHAR(o.created_at, 'DD/MM/YYYY'), DATE(o.created_at)
+        ORDER BY DATE(o.created_at)
+        """, nativeQuery = true)
+    List<Object[]> adminRevenueByDay(@Param("since") LocalDateTime since);
+
+    // Admin: doanh thu theo tháng (chỉ đơn DELIVERED)
+    @Query(value = """
+        SELECT TO_CHAR(o.created_at, 'MM/YYYY') AS label,
+               DATE_TRUNC('month', o.created_at) AS sort_date,
+               COALESCE(SUM(o.total_price), 0) AS revenue,
+               COUNT(o.id) AS order_count
+        FROM orders o
+        WHERE o.status = 'DELIVERED'
+        GROUP BY TO_CHAR(o.created_at, 'MM/YYYY'), DATE_TRUNC('month', o.created_at)
+        ORDER BY DATE_TRUNC('month', o.created_at)
+        """, nativeQuery = true)
+    List<Object[]> adminRevenueByMonth();
+
+    // Admin: doanh thu theo seller (chỉ đơn DELIVERED)
+    @Query(value = """
+        SELECT oi.seller_id,
+               COALESCE(SUM(oi.subtotal), 0) AS revenue,
+               COUNT(DISTINCT o.id) AS order_count,
+               SUM(oi.quantity) AS items_sold
+        FROM order_items oi
+        JOIN orders o ON o.id = oi.order_id
+        WHERE o.status = 'DELIVERED'
+        GROUP BY oi.seller_id
+        ORDER BY revenue DESC
+        LIMIT :limit
+        """, nativeQuery = true)
+    List<Object[]> adminRevenueBySellerTop(@Param("limit") int limit);
+
+    // Admin: export CSV — đơn DELIVERED trong khoảng thời gian
+    @Query(value = """
+        SELECT o.id, o.user_id, o.total_price, o.created_at, o.delivered_at,
+               oi.seller_id, oi.product_name, oi.quantity, oi.price, oi.subtotal
+        FROM orders o
+        JOIN order_items oi ON o.id = oi.order_id
+        WHERE o.status = 'DELIVERED'
+          AND o.created_at >= :since
+        ORDER BY o.created_at DESC
+        """, nativeQuery = true)
+    List<Object[]> adminExportRevenue(@Param("since") LocalDateTime since);
 }
