@@ -56,7 +56,7 @@ public class OrderServiceImpl implements OrderService {
         orderValidator.decrementStock(request.getItems());
 
         // 5. Clear cart — HTTP call after DB commit (Circuit Breaker)
-        cartClient.clearCart(userId);
+        // cartClient.clearCart(userId); // Commented out to allow frontend selective item removal
 
         return mapToResponse(savedOrder);
     }

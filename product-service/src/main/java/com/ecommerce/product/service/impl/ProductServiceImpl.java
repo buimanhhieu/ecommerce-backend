@@ -357,6 +357,7 @@ public class ProductServiceImpl implements ProductService {
 
     @Override
     @Transactional
+    @CacheEvict(value = "products", allEntries = true)
     public void decrementStock(String productId, String variantId, int quantity) {
         if (variantId != null && !variantId.isEmpty()) {
             // Trừ stock của variant cụ thể (màu/size)
