@@ -13,6 +13,8 @@ spring:
 
   cloud:
     gateway:
+      x-forwarded:
+        prefix-enabled: false
       # CORS Configuration (Centralized here for all services)
       # Note: This handles CORS for ALL requests through the gateway at /api/*
       # For direct service access (e.g., http://localhost:8087/notifications),
@@ -62,6 +64,7 @@ spring:
             - Path=/api/products/**
           filters:
             - RewritePath=/api/products(?<segment>/?.*), /products$\{segment}
+            - RemoveRequestHeader=X-Forwarded-Prefix
 
         - id: cart-service
           uri: http://${CART_SERVICE_URL:cart-service:8084}
