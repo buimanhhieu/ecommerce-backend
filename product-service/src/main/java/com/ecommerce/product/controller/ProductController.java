@@ -8,7 +8,6 @@ import com.ecommerce.product.repository.ProductRepository;
 import com.ecommerce.product.service.ProductService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -107,7 +106,7 @@ public class ProductController {
      * URL Ví dụ: GET /api/products?keyword=iphone&categoryId=88&sellerId=seller-123&minPrice=100&page=0&size=20
      */
     @GetMapping
-    public ResponseEntity<Page<ProductResponse>> getProducts(
+    public ResponseEntity<java.util.Map<String, Object>> getProducts(
             @RequestParam(value = "keyword", required = false) String keyword,
             @RequestParam(value = "categoryId", required = false) String categoryId,
             @RequestParam(value = "sellerId", required = false) String sellerId,
@@ -125,8 +124,19 @@ public class ProductController {
         };
         Pageable pageable = PageRequest.of(page, size, springSort);
 
-        Page<ProductResponse> products = productService.filterAndSearchProducts(keyword, categoryId, sellerId, minPrice, maxPrice, pageable);
-        return ResponseEntity.ok(products);
+        org.springframework.data.domain.Page<ProductResponse> products =
+                productService.filterAndSearchProducts(keyword, categoryId, sellerId, minPrice, maxPrice, pageable);
+
+        java.util.Map<String, Object> body = new java.util.LinkedHashMap<>();
+        body.put("content", products.getContent());
+        body.put("totalElements", products.getTotalElements());
+        body.put("totalPages", products.getTotalPages());
+        body.put("size", products.getSize());
+        body.put("number", products.getNumber());
+        body.put("first", products.isFirst());
+        body.put("last", products.isLast());
+        body.put("empty", products.isEmpty());
+        return ResponseEntity.ok(body);
     }
 
     /**
