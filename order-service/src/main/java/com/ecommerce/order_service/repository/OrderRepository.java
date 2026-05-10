@@ -87,17 +87,18 @@ public interface OrderRepository extends JpaRepository<Order, String> {
                                        @Param("startOfMonth") LocalDateTime startOfMonth);
 
     // Top products: returns [productId, productName, productImage, totalSold, totalRevenue]
+    // GROUP BY chỉ theo product_id, dùng MAX() để lấy name/image mới nhất — tránh duplicate rows
     @Query(value = """
         SELECT oi.product_id,
-               oi.product_name,
-               oi.product_image,
+               MAX(oi.product_name) AS product_name,
+               MAX(oi.product_image) AS product_image,
                SUM(oi.quantity) AS total_sold,
                SUM(oi.subtotal) AS total_revenue
         FROM order_items oi
         JOIN orders o ON o.id = oi.order_id
         WHERE oi.seller_id = :sellerId
           AND o.status NOT IN ('CANCELLED')
-        GROUP BY oi.product_id, oi.product_name, oi.product_image
+        GROUP BY oi.product_id
         ORDER BY total_revenue DESC
         LIMIT :limit
         """, nativeQuery = true)

@@ -2,6 +2,7 @@ package com.ecommerce.order_service.component;
 
 import com.ecommerce.order_service.entity.OutboxEvent;
 import com.ecommerce.order_service.kafka.event.OrderCreatedEvent;
+import com.ecommerce.order_service.kafka.event.OrderStatusChangedEvent;
 import com.ecommerce.order_service.repository.OutboxEventRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -57,6 +58,7 @@ public class OutboxWorker {
     private Object resolvePayload(OutboxEvent event) throws Exception {
         return switch (event.getEventType()) {
             case "order_created" -> objectMapper.readValue(event.getPayload(), OrderCreatedEvent.class);
+            case "order_update" -> objectMapper.readValue(event.getPayload(), OrderStatusChangedEvent.class);
             default -> objectMapper.readValue(event.getPayload(), Object.class);
         };
     }

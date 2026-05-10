@@ -287,12 +287,17 @@ public class ProductServiceImpl implements ProductService {
         Product product = productRepository.findByIdWithLock(productId)
                 .orElseThrow(() -> new RuntimeException("Sản phẩm không tồn tại!"));
 
+        String reviewText = request.getReviewText() != null ? request.getReviewText().trim() : "";
+        if (reviewText.isEmpty()) {
+            throw new RuntimeException("Nội dung nhận xét không được bỏ trống");
+        }
+
         // Tạo Entity Nhận xét
         com.ecommerce.product.entity.ProductReview review = com.ecommerce.product.entity.ProductReview.builder()
                 .product(product)
                 .userId(userId)
                 .rating(request.getRating())
-                .reviewText(request.getReviewText())
+                .reviewText(reviewText)
                 .build();
         productReviewRepository.save(review);
 

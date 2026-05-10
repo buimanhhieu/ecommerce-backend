@@ -1,5 +1,6 @@
 package com.ecommerce.order_service.exception;
 
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -8,15 +9,18 @@ import java.util.HashMap;
 import java.util.Map;
 
 @RestControllerAdvice
+@Slf4j
 public class GlobalExceptionHandler {
 
     @ExceptionHandler(CustomException.class)
     public ResponseEntity<?> handleCustomException(CustomException ex) {
+        log.warn("Handled CustomException: status={} message={}", ex.getStatus().value(), ex.getMessage());
         return buildResponse(ex.getMessage(), ex.getStatus());
     }
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<?> handleException(Exception ex) {
+        log.error("Unhandled exception in order-service", ex);
         return buildResponse(ex.getMessage(), org.springframework.http.HttpStatus.INTERNAL_SERVER_ERROR);
     }
 

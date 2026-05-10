@@ -2,6 +2,7 @@ package com.ecommerce.order_service.component;
 
 import com.ecommerce.order_service.entity.OutboxEvent;
 import com.ecommerce.order_service.kafka.event.OrderCreatedEvent;
+import com.ecommerce.order_service.kafka.event.OrderStatusChangedEvent;
 import com.ecommerce.order_service.repository.OutboxEventRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -35,6 +36,24 @@ public class OrderEventPublisher {
             outboxEventRepository.save(outbox);
         } catch (Exception e) {
             log.error("Failed to schedule outbox event for order {}: {}", orderId, e.getMessage());
+        }
+    }
+
+    public void scheduleOrderStatusChanged(String orderId, String userId, String status) {
+        try {
+            OrderStatusChangedEvent event = OrderStatusChangedEvent.builder()
+                    .orderId(orderId)
+                    .userId(userId)
+                    .status(status)
+                    .build();
+            OutboxEvent outbox = OutboxEvent.builder()
+                    .aggregateId(orderId)
+                    .eventType("order_update")
+                    .payload(objectMapper.writeValueAsString(event))
+                    .build();
+            outboxEventRepository.save(outbox);
+        } catch (Exception e) {
+            log.error("Failed to schedule status-change outbox event for order {}: {}", orderId, e.getMessage());
         }
     }
 }
