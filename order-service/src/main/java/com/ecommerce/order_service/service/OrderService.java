@@ -23,7 +23,7 @@ public interface OrderService {
 
     void delete(String id);
 
-    OrderResponse updateStatus(String id, String status);
+    OrderResponse updateStatus(String id, String status, String callerId);
 
     OrderResponse shipOrder(String id, String sellerId);
 

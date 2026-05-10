@@ -20,12 +20,16 @@ public class RoleAuthorizationFilter implements GlobalFilter, Ordered {
         ServerHttpRequest request = exchange.getRequest();
         String path = request.getURI().getPath();
         String method = request.getMethod().name();
+        boolean isProductReviewWrite = path.matches("/api/products/[^/]+/reviews") && method.equals("POST");
 
         // Gateway Authentication Filter already injected the role if authenticated
         String role = request.getHeaders().getFirst("X-Role");
 
         // Only SELLER and ADMIN can create/update/delete products
         if (path.startsWith("/api/products") && (method.equals("POST") || method.equals("PUT") || method.equals("DELETE"))) {
+            if (isProductReviewWrite) {
+                return chain.filter(exchange);
+            }
             // GET /api/products/categories is public, but POST/PUT/DELETE require SELLER or ADMIN
             if (role == null || (!role.equals("SELLER") && !role.equals("ADMIN"))) {
                 logger.warn("User with role {} is forbidden from {} {}", role, method, path);

@@ -120,8 +120,9 @@ public class OrderController {
     // SELLER hoặc ADMIN cập nhật trạng thái giao hàng — được bảo vệ tại RoleAuthorizationFilter
     @PatchMapping("/{id}/status")
     public OrderResponse updateStatus(@PathVariable String id,
-                                      @RequestParam String status) {
-        return orderService.updateStatus(id, status);
+                                      @RequestParam String status,
+                                      @RequestHeader(value = "X-User-Id", required = false) String callerId) {
+        return orderService.updateStatus(id, status, callerId);
     }
 
     // INTERNAL API: Cập nhật trạng thái thanh toán (từ payment-service)

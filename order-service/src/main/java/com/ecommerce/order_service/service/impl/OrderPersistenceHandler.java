@@ -14,10 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
-/**
- * Handles the atomic DB write: order + items + outbox event in one transaction.
- * No HTTP calls here — only pure DB operations.
- */
+
 @Service
 @RequiredArgsConstructor
 class OrderPersistenceHandler {

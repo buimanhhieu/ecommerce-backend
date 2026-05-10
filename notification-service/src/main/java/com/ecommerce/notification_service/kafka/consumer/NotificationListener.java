@@ -73,7 +73,7 @@ public class NotificationListener {
         log.info("📋 [KAFKA] Trạng thái đơn hàng thay đổi: {} -> {}", event.getOrderId(), event.getStatus());
         String title;
         String message;
-        NotificationType type = NotificationType.ORDER_UPDATE;
+        NotificationType type = NotificationType.ORDER_STATUS_UPDATED;
 
         switch (event.getStatus()) {
             case "CONFIRMED" -> {

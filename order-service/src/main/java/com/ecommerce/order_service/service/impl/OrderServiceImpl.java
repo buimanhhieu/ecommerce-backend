@@ -1,12 +1,11 @@
 package com.ecommerce.order_service.service.impl;
 
 import com.ecommerce.order_service.component.CartClient;
+import com.ecommerce.order_service.component.OrderEventPublisher;
 import com.ecommerce.order_service.component.OrderCalculator;
 import com.ecommerce.order_service.component.OrderValidator;
 import com.ecommerce.order_service.dto.request.OrderRequest;
 import com.ecommerce.order_service.dto.response.*;
-import com.ecommerce.order_service.kafka.event.OrderStatusChangedEvent;
-import com.ecommerce.order_service.kafka.producer.OrderEventProducer;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import com.ecommerce.order_service.entity.Order;
@@ -37,8 +36,8 @@ public class OrderServiceImpl implements OrderService {
     private final OrderValidator orderValidator;
     private final CartClient cartClient;
     private final OrderPersistenceHandler persistenceHandler;
+    private final OrderEventPublisher orderEventPublisher;
     private final RestTemplate restTemplate;
-    private final OrderEventProducer orderEventProducer;
 
     @Value("${services.product-url}")
     private String productServiceUrl;
@@ -116,7 +115,7 @@ public class OrderServiceImpl implements OrderService {
 
     @Override
     @Transactional
-    public OrderResponse updateStatus(String id, String status) {
+    public OrderResponse updateStatus(String id, String status, String callerId) {
         Order order = repository.findById(id)
                 .orElseThrow(() -> new CustomException("Order not found", HttpStatus.NOT_FOUND));
 
@@ -125,17 +124,18 @@ public class OrderServiceImpl implements OrderService {
             throw new CustomException("Invalid order status: " + status, HttpStatus.BAD_REQUEST);
         }
 
+        // Validate seller ownership: chỉ log cảnh báo, không block — tránh regression với data cũ
+        if (callerId != null) {
+            boolean isOwner = order.getItems().stream().anyMatch(i -> callerId.equals(i.getSellerId()));
+            boolean isBuyer = callerId.equals(order.getUserId());
+            if (!isOwner && !isBuyer) {
+                log.warn("[updateStatus] User {} is updating order {} but is not seller/buyer of any item", callerId, id);
+            }
+        }
+
         order.setStatus(status);
         OrderResponse response = mapToResponse(repository.save(order));
-
-        // Notify buyer when seller changes order status
-        orderEventProducer.sendOrderStatusChangedEvent(
-                OrderStatusChangedEvent.builder()
-                        .orderId(order.getId())
-                        .userId(order.getUserId())
-                        .status(status)
-                        .build()
-        );
+        orderEventPublisher.scheduleOrderStatusChanged(order.getId(), order.getUserId(), status);
 
         return response;
     }
@@ -178,7 +178,9 @@ public class OrderServiceImpl implements OrderService {
         }
 
         order.setStatus("CANCELLED");
-        return mapToResponse(repository.save(order));
+        OrderResponse response = mapToResponse(repository.save(order));
+        orderEventPublisher.scheduleOrderStatusChanged(order.getId(), order.getUserId(), order.getStatus());
+        return response;
     }
 
     @Override
@@ -201,7 +203,9 @@ public class OrderServiceImpl implements OrderService {
         order.setShippingProvider("Giao Hàng Nhanh");
         order.setEstimatedDeliveryDate(java.time.LocalDate.now().plusDays(3));
 
-        return mapToResponse(repository.save(order));
+        OrderResponse response = mapToResponse(repository.save(order));
+        orderEventPublisher.scheduleOrderStatusChanged(order.getId(), order.getUserId(), order.getStatus());
+        return response;
     }
 
     @Override
@@ -224,7 +228,9 @@ public class OrderServiceImpl implements OrderService {
             order.setPaymentStatus("PAID");
         }
 
-        return mapToResponse(repository.save(order));
+        OrderResponse response = mapToResponse(repository.save(order));
+        orderEventPublisher.scheduleOrderStatusChanged(order.getId(), order.getUserId(), order.getStatus());
+        return response;
     }
 
     @Override
