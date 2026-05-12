@@ -154,6 +154,7 @@ public class SellerApplicationServiceImpl implements SellerApplicationService {
                 .idFrontUrl(app.getIdFrontUrl())
                 .idBackUrl(app.getIdBackUrl())
                 .selfieUrl(app.getSelfieUrl())
+                .taxCode(app.getTaxCode())
                 .bankName(app.getBankName())
                 .bankAccount(app.getBankAccount())
                 .bankHolder(app.getBankHolder())
