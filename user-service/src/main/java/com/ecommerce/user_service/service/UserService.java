@@ -4,6 +4,7 @@ import com.ecommerce.user_service.dto.AddressRequest;
 import com.ecommerce.user_service.dto.AddressResponse;
 import com.ecommerce.user_service.dto.UserProfileRequest;
 import com.ecommerce.user_service.dto.UserResponse;
+import org.springframework.data.domain.Page;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
@@ -27,4 +28,6 @@ public interface UserService {
     AddressResponse updateAddress(String userId, String addressId, AddressRequest request);
 
     void deleteAddress(String userId, String addressId);
+
+    Page<UserResponse> searchSellers(String keyword, int page, int size);
 }

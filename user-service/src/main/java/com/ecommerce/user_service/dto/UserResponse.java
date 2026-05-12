@@ -15,4 +15,5 @@ public class UserResponse {
     private String phone;
     private String avatarUrl;
     private String email;
+    private String role;
 }
