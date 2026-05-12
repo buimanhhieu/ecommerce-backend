@@ -13,6 +13,7 @@ import com.ecommerce.order_service.entity.ShippingAddress;
 import com.ecommerce.order_service.exception.CustomException;
 import com.ecommerce.order_service.repository.OrderRepository;
 import com.ecommerce.order_service.service.OrderService;
+import com.ecommerce.order_service.service.VoucherService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -38,6 +39,7 @@ public class OrderServiceImpl implements OrderService {
     private final OrderPersistenceHandler persistenceHandler;
     private final OrderEventPublisher orderEventPublisher;
     private final RestTemplate restTemplate;
+    private final VoucherService voucherService;
 
     @Value("${services.product-url}")
     private String productServiceUrl;
@@ -48,11 +50,37 @@ public class OrderServiceImpl implements OrderService {
         orderValidator.validateStock(request);
 
         // 2. Pure calculations — no I/O
-        double totalPrice = orderCalculator.calculateTotal(request.getItems(), request.getShippingFee(), request.getDiscount());
+        double subtotal = orderCalculator.calculateTotal(request.getItems());
         ShippingAddress address = orderCalculator.buildAddress(request.getShippingAddress());
 
+        // 2b. Apply voucher if any
+        double discount = 0.0;
+        String voucherId = null;
+        if (request.getVoucherId() != null && !request.getVoucherId().isBlank()) {
+            var voucher = voucherService.findById(request.getVoucherId());
+            if (voucher != null) {
+                String sellerId = voucher.getSellerId();
+                java.math.BigDecimal sellerSubtotal = request.getItems().stream()
+                        .filter(i -> sellerId.equals(i.getSellerId()))
+                        .map(i -> java.math.BigDecimal.valueOf(i.getPrice()).multiply(java.math.BigDecimal.valueOf(i.getQuantity())))
+                        .reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
+                java.math.BigDecimal d = voucherService.computeDiscount(voucher.getId(), sellerId, sellerSubtotal);
+                if (d.compareTo(java.math.BigDecimal.ZERO) > 0) {
+                    discount = d.doubleValue();
+                    voucherId = voucher.getId();
+                }
+            }
+        }
+        double totalPrice = Math.max(0.0, subtotal - discount);
+
         // 3. Atomic DB write: order + items + outbox event (single transaction, NO HTTP)
-        Order savedOrder = persistenceHandler.persist(request, userId, totalPrice, address);
+        Order savedOrder = persistenceHandler.persist(request, userId, totalPrice, address, voucherId,
+                discount > 0 ? discount : null);
+
+        // 3b. Increment voucher usage
+        if (voucherId != null) {
+            voucherService.incrementUsage(voucherId);
+        }
 
         // 4. Decrement stock — HTTP call after DB commit (Circuit Breaker)
         orderValidator.decrementStock(request.getItems());
@@ -96,9 +124,7 @@ public class OrderServiceImpl implements OrderService {
             order.setShippingAddress(orderCalculator.buildAddress(request.getShippingAddress()));
         }
         if (request.getItems() != null && !request.getItems().isEmpty()) {
-            order.setTotalPrice(orderCalculator.calculateTotal(request.getItems(), request.getShippingFee(), request.getDiscount()));
-            if (request.getShippingFee() != null) order.setShippingFee(request.getShippingFee());
-            if (request.getDiscount() != null) order.setDiscount(request.getDiscount());
+            order.setTotalPrice(orderCalculator.calculateTotal(request.getItems()));
         }
 
         return mapToResponse(repository.save(order));
@@ -341,8 +367,8 @@ public class OrderServiceImpl implements OrderService {
                 .id(order.getId())
                 .userId(order.getUserId())
                 .totalPrice(order.getTotalPrice())
-                .shippingFee(order.getShippingFee())
-                .discount(order.getDiscount())
+                .voucherId(order.getVoucherId())
+                .discountAmount(order.getDiscountAmount())
                 .status(order.getStatus())
                 .paymentMethod(order.getPaymentMethod())
                 .paymentStatus(order.getPaymentStatus())

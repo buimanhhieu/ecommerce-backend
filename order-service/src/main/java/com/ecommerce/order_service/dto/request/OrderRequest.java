@@ -24,7 +24,5 @@ public class OrderRequest {
     @NotNull(message = "paymentMethod không được để trống")
     private String paymentMethod;
 
-    private Double shippingFee;
-    
-    private Double discount;
+    private String voucherId;
 }

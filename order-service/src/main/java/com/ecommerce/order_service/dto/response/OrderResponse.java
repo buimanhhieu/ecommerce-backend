@@ -17,9 +17,9 @@ public class OrderResponse {
 
     private Double totalPrice;
 
-    private Double shippingFee;
-    
-    private Double discount;
+    private String voucherId;
+
+    private Double discountAmount;
 
     private String status;
 

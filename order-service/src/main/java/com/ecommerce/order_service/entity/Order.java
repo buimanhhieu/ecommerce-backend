@@ -38,6 +38,12 @@ public class Order {
     private LocalDate estimatedDeliveryDate;
     private LocalDateTime deliveredAt;
 
+    @Column(name = "voucher_id", length = 36)
+    private String voucherId;
+
+    @Column(name = "discount_amount")
+    private Double discountAmount;
+
     @Embedded
     private ShippingAddress shippingAddress;
 
