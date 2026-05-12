@@ -4,6 +4,8 @@ server:
 spring:
   application:
     name: gateway-service
+  codec:
+    max-in-memory-size: 10MB
     
   # Redis Configuration for Rate Limiting
   data:
