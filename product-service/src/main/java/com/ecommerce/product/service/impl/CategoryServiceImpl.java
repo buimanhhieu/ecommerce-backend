@@ -18,6 +18,7 @@ import java.util.stream.Collectors;
 public class CategoryServiceImpl implements CategoryService {
 
     private final CategoryRepository categoryRepository;
+    private final CategoryImageUploadService categoryImageUploadService;
 
     @Override
     @CacheEvict(value = "categories", allEntries = true)
@@ -60,9 +61,18 @@ public class CategoryServiceImpl implements CategoryService {
         Category category = categoryRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Không tìm thấy Danh mục có ID: " + id));
 
+        String oldImageUrl = category.getImageUrl();
+        String newImageUrl = request.getImageUrl();
+
+        // Xoá ảnh cũ trên S3 nếu ảnh thay đổi
+        if (oldImageUrl != null && !oldImageUrl.isBlank()
+                && !oldImageUrl.equals(newImageUrl)) {
+            categoryImageUploadService.deleteImage(oldImageUrl);
+        }
+
         category.setName(request.getName());
         category.setParentId(request.getParentId());
-        category.setImageUrl(request.getImageUrl());
+        category.setImageUrl(newImageUrl);
 
         Category updatedCategory = categoryRepository.save(category);
         return mapToResponse(updatedCategory);
