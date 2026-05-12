@@ -24,11 +24,9 @@ public class SellerApplicationRequest {
     @NotBlank
     private String accountType; // INDIVIDUAL, HOUSEHOLD, COMPANY
 
-    @NotBlank
     @Size(max = 100)
     private String fullName;
 
-    @NotBlank
     @Size(max = 20)
     private String idNumber;
 

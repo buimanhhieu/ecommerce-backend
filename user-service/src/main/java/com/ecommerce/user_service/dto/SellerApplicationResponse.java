@@ -22,6 +22,7 @@ public class SellerApplicationResponse {
     private String idFrontUrl;
     private String idBackUrl;
     private String selfieUrl;
+    private String taxCode;
     private String bankName;
     private String bankAccount;
     private String bankHolder;
