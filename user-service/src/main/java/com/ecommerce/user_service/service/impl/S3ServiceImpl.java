@@ -11,7 +11,6 @@ import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 
-import java.io.IOException;
 import java.util.UUID;
 
 @Service
@@ -42,30 +41,30 @@ public class S3ServiceImpl implements S3Service {
         
         String key = folder + "/" + UUID.randomUUID() + extension;
         
- String contentType = file.getContentType();
+        String contentType = file.getContentType();
         if (contentType == null) {
             contentType = "application/octet-stream";
         }
 
         try {
+            byte[] bytes = file.getBytes();
             PutObjectRequest putObjectRequest = PutObjectRequest.builder()
                     .bucket(bucketName)
                     .key(key)
-                    .contentType(file.getContentType())
+                    .contentType(contentType)
                     .build();
-                    
-            s3Client.putObject(putObjectRequest, RequestBody.fromInputStream(file.getInputStream(), file.getSize()));
-            
+
+            s3Client.putObject(putObjectRequest, RequestBody.fromBytes(bytes));
+
             log.info("Successfully uploaded file {} to S3 bucket {} with key {}", originalFilename, bucketName, key);
-            
-            // Return public URL
+
             String fileUrl = String.format("https://%s.s3.%s.amazonaws.com/%s", bucketName, region, key);
             log.info("Generated S3 URL: {}", fileUrl);
             return fileUrl;
-            
-        } catch (IOException e) {
-            log.error("Failed to upload file to S3", e);
-            throw new RuntimeException("Failed to upload image to S3", e);
+
+        } catch (Exception e) {
+            log.error("Failed to upload file to S3: bucket={}, key={}", bucketName, key, e);
+            throw new RuntimeException("Failed to upload image to S3: " + e.getMessage(), e);
         }
     }
 
