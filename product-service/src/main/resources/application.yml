@@ -37,5 +37,7 @@ aws:
   region: ap-southeast-1
   s3:
     bucket: ecommerce-product-images2
+    category-bucket: ecommerce-pool
+    category-region: ap-southeast-2
   access-key: ${AWS_ACCESS_KEY}
   secret-key: ${AWS_SECRET_KEY}

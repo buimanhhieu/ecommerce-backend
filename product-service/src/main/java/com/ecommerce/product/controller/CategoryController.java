@@ -3,13 +3,17 @@ package com.ecommerce.product.controller;
 import com.ecommerce.product.dto.request.CategoryRequest;
 import com.ecommerce.product.dto.response.CategoryResponse;
 import com.ecommerce.product.service.CategoryService;
+import com.ecommerce.product.service.impl.CategoryImageUploadService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/products/categories")
@@ -17,6 +21,7 @@ import java.util.List;
 public class CategoryController {
 
     private final CategoryService categoryService;
+    private final CategoryImageUploadService categoryImageUploadService;
 
     /**
      * POST /api/categories
@@ -68,5 +73,16 @@ public class CategoryController {
     public ResponseEntity<CategoryResponse> getCategoryById(@PathVariable("id") String categoryId) {
         CategoryResponse response = categoryService.getCategoryById(categoryId);
         return ResponseEntity.ok(response);
+    }
+
+    /**
+     * POST /products/categories/upload-image
+     * Upload ảnh đại diện danh mục lên S3 bucket ecommerce-pool
+     */
+    @PostMapping("/upload-image")
+    public ResponseEntity<Map<String, String>> uploadCategoryImage(
+            @RequestParam("file") MultipartFile file) throws IOException {
+        String url = categoryImageUploadService.uploadImage(file);
+        return ResponseEntity.ok(Map.of("url", url));
     }
 }

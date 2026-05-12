@@ -30,6 +30,7 @@ public class CategoryServiceImpl implements CategoryService {
         Category category = Category.builder()
                 .name(request.getName())
                 .parentId(request.getParentId())
+                .imageUrl(request.getImageUrl())
                 .build();
 
         Category savedCategory = categoryRepository.save(category);
@@ -61,6 +62,7 @@ public class CategoryServiceImpl implements CategoryService {
 
         category.setName(request.getName());
         category.setParentId(request.getParentId());
+        category.setImageUrl(request.getImageUrl());
 
         Category updatedCategory = categoryRepository.save(category);
         return mapToResponse(updatedCategory);
@@ -80,6 +82,7 @@ public class CategoryServiceImpl implements CategoryService {
                 .id(category.getId())
                 .name(category.getName())
                 .parentId(category.getParentId())
+                .imageUrl(category.getImageUrl())
                 .build();
     }
 }

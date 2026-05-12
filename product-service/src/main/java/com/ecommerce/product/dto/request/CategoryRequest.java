@@ -16,4 +16,6 @@ public class CategoryRequest {
     private String name;
 
     private String parentId;
+
+    private String imageUrl;
 }
