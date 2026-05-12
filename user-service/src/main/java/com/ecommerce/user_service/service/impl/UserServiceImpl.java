@@ -13,6 +13,8 @@ import com.ecommerce.user_service.service.S3Service;
 import com.ecommerce.user_service.service.UserService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -163,6 +165,13 @@ public class UserServiceImpl implements UserService {
                 });
     }
 
+    @Override
+    public Page<UserResponse> searchSellers(String keyword, int page, int size) {
+        String pattern = (keyword == null || keyword.isBlank()) ? null : "%" + keyword.toLowerCase() + "%";
+        return userRepository.findByFilters("SELLER", null, pattern, PageRequest.of(page, size))
+                .map(this::mapToUserResponse);
+    }
+
     private UserResponse mapToUserResponse(User user) {
         return UserResponse.builder()
                 .id(user.getUserId())
@@ -170,6 +179,7 @@ public class UserServiceImpl implements UserService {
                 .phone(user.getPhone())
                 .avatarUrl(user.getAvatarUrl())
                 .email(user.getEmail())
+                .role(user.getRole())
                 .build();
     }
 

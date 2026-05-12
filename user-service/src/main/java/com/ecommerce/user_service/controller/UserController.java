@@ -10,6 +10,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
+import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
 import java.security.Principal;
 import java.util.List;
@@ -45,6 +46,14 @@ public class UserController {
     @GetMapping("/search")
     public ResponseEntity<UserResponse> searchByEmail(@RequestParam("email") String email) {
         return ResponseEntity.ok(userService.searchByEmail(email));
+    }
+
+    @GetMapping("/sellers/search")
+    public ResponseEntity<Page<UserResponse>> searchSellers(
+            @RequestParam(value = "keyword", defaultValue = "") String keyword,
+            @RequestParam(value = "page", defaultValue = "0") int page,
+            @RequestParam(value = "size", defaultValue = "5") int size) {
+        return ResponseEntity.ok(userService.searchSellers(keyword, page, size));
     }
 
     @GetMapping("/{id}")
