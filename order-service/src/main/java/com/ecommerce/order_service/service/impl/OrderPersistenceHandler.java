@@ -24,7 +24,8 @@ class OrderPersistenceHandler {
     private final OrderEventPublisher orderEventPublisher;
 
     @Transactional
-    public Order persist(OrderRequest request, String userId, double totalPrice, ShippingAddress address) {
+    public Order persist(OrderRequest request, String userId, double totalPrice, ShippingAddress address,
+                         String voucherId, Double discountAmount) {
         String paymentMethod = request.getPaymentMethod() != null ? request.getPaymentMethod().toUpperCase() : "COD";
         String paymentStatus = "STRIPE".equals(paymentMethod) ? "PENDING" : "PENDING"; // Both pending initially
 
@@ -34,6 +35,8 @@ class OrderPersistenceHandler {
                 .status("PENDING")
                 .paymentMethod(paymentMethod)
                 .paymentStatus(paymentStatus)
+                .voucherId(voucherId)
+                .discountAmount(discountAmount)
                 .shippingAddress(address)
                 .build());
 
