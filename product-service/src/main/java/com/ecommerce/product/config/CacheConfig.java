@@ -5,7 +5,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.databind.jsontype.BasicPolymorphicTypeValidator;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.cache.Cache;
+import org.springframework.cache.annotation.CachingConfigurer;
 import org.springframework.cache.annotation.EnableCaching;
+import org.springframework.cache.interceptor.CacheErrorHandler;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.redis.cache.RedisCacheConfiguration;
@@ -18,7 +22,8 @@ import java.time.Duration;
 
 @Configuration
 @EnableCaching
-public class CacheConfig {
+@Slf4j
+public class CacheConfig implements CachingConfigurer {
 
     @Bean
     public RedisCacheManager cacheManager(RedisConnectionFactory factory) {
@@ -45,5 +50,38 @@ public class CacheConfig {
                 .withCacheConfiguration("categories", base.entryTtl(Duration.ofHours(1)))
                 .cacheDefaults(base.entryTtl(Duration.ofMinutes(10)))
                 .build();
+    }
+
+    /**
+     * Khi entry cũ trong Redis có cấu trúc class khác với DTO hiện tại (vd: sau khi
+     * thêm field mới vào ProductResponse), Jackson deserialize sẽ throw. Mặc định
+     * Spring sẽ propagate exception và làm hỏng request. Ta swallow + log để fall back
+     * về method body (truy vấn lại DB), đồng thời evict entry hỏng để lần sau không lặp lại.
+     */
+    @Override
+    public CacheErrorHandler errorHandler() {
+        return new CacheErrorHandler() {
+            @Override
+            public void handleCacheGetError(RuntimeException exception, Cache cache, Object key) {
+                log.warn("Cache GET lỗi (cache={}, key={}): {} — fallback về DB và xóa entry hỏng",
+                        cache.getName(), key, exception.getMessage());
+                try { cache.evict(key); } catch (Exception ignore) {}
+            }
+
+            @Override
+            public void handleCachePutError(RuntimeException exception, Cache cache, Object key, Object value) {
+                log.warn("Cache PUT lỗi (cache={}, key={}): {}", cache.getName(), key, exception.getMessage());
+            }
+
+            @Override
+            public void handleCacheEvictError(RuntimeException exception, Cache cache, Object key) {
+                log.warn("Cache EVICT lỗi (cache={}, key={}): {}", cache.getName(), key, exception.getMessage());
+            }
+
+            @Override
+            public void handleCacheClearError(RuntimeException exception, Cache cache) {
+                log.warn("Cache CLEAR lỗi (cache={}): {}", cache.getName(), exception.getMessage());
+            }
+        };
     }
 }
