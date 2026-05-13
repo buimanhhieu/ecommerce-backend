@@ -4,7 +4,9 @@ import com.ecommerce.product.dto.request.ProductCreateRequest;
 import com.ecommerce.product.dto.request.ProductUpdateRequest;
 import com.ecommerce.product.dto.response.ProductResponse;
 import com.ecommerce.product.dto.response.VariantResponse;
+import com.ecommerce.product.entity.AttributeType;
 import com.ecommerce.product.entity.Category;
+import com.ecommerce.product.entity.CategoryAttribute;
 import com.ecommerce.product.entity.Product;
 import com.ecommerce.product.entity.ProductImage;
 import com.ecommerce.product.entity.ProductStatus;
@@ -26,7 +28,11 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Service
@@ -39,6 +45,7 @@ public class ProductServiceImpl implements ProductService {
     private final ProductImageRepository productImageRepository;
      private final ProductVariantRepository productVariantRepository;
      private final ProductReviewRepository productReviewRepository;
+    private final CategoryAttributeRepository categoryAttributeRepository;
 
     private final ImageUploadService imageUploadService;
     private final ProductEventProducer productEventProducer;
@@ -56,6 +63,10 @@ public class ProductServiceImpl implements ProductService {
         Category category = categoryRepository.findById(request.getCategoryId())
                 .orElseThrow(() -> new RuntimeException("Danh mục không tồn tại!"));
 
+        // 1.1 Validate giá trị attribute theo schema của danh mục
+        Map<String, Object> validatedAttributes = validateAndNormalizeAttributes(
+                request.getCategoryId(), request.getAttributes());
+
         // 2. Map dữ liệu từ Request (khách nhập) sang Entity (Để lưu DB)
         Product newProduct = Product.builder()
                 .name(request.getName())
@@ -69,6 +80,7 @@ public class ProductServiceImpl implements ProductService {
                 .ratingCount(0)
                 .discountPercent(0)
                 .verified(false)
+                .attributes(validatedAttributes)
                 .build();
 
         // 3. (DATABASE) Lưu Sản phẩm xuống đĩa cứng PostgreSQL
@@ -225,6 +237,7 @@ public class ProductServiceImpl implements ProductService {
                 .createdAt(product.getCreatedAt() != null ? java.time.LocalDate.from(product.getCreatedAt()) : null)
                 .images(imageUrls)
                 .sellerId(product.getSellerId())
+                .attributes(product.getAttributes() != null ? product.getAttributes() : new HashMap<>())
                 .build();
     }
 
@@ -255,8 +268,69 @@ public class ProductServiceImpl implements ProductService {
         if (request.getStock() != null) product.setStock(request.getStock());
         if (request.getStatus() != null) product.setStatus(request.getStatus());
 
+        // Nếu seller gửi attributes (kể cả map rỗng) hoặc đổi danh mục → validate & ghi đè
+        boolean categoryChanged = request.getCategoryId() != null
+                && !request.getCategoryId().equals(product.getCategory().getId());
+        if (request.getAttributes() != null || categoryChanged) {
+            Map<String, Object> incoming = request.getAttributes() != null
+                    ? request.getAttributes()
+                    : product.getAttributes();
+            Map<String, Object> validated = validateAndNormalizeAttributes(
+                    product.getCategory().getId(), incoming);
+            product.setAttributes(validated);
+        }
+
         Product savedProduct = productRepository.save(product);
         return mapToProductResponse(savedProduct);
+    }
+
+    /**
+     * Validate giá trị attribute theo schema do admin cấu hình cho danh mục.
+     * - Bỏ qua các key không có trong schema (chống dữ liệu rác).
+     * - Required: phải có giá trị không rỗng.
+     * - NUMBER: phải parse được sang số.
+     */
+    private Map<String, Object> validateAndNormalizeAttributes(String categoryId, Map<String, Object> input) {
+        List<CategoryAttribute> schema = categoryAttributeRepository
+                .findByCategoryIdOrderByDisplayOrderAsc(categoryId);
+        if (schema.isEmpty()) {
+            return new HashMap<>();
+        }
+
+        Map<String, Object> incoming = input != null ? input : new HashMap<>();
+        Map<String, Object> result = new HashMap<>();
+        Set<String> schemaKeys = new HashSet<>();
+
+        for (CategoryAttribute attr : schema) {
+            schemaKeys.add(attr.getName());
+            Object rawValue = incoming.get(attr.getName());
+            boolean isEmpty = rawValue == null
+                    || (rawValue instanceof String s && s.trim().isEmpty());
+
+            if (isEmpty) {
+                if (Boolean.TRUE.equals(attr.getRequired())) {
+                    throw new RuntimeException("Trường '" + attr.getLabel() + "' là bắt buộc");
+                }
+                continue;
+            }
+
+            if (attr.getType() == AttributeType.NUMBER) {
+                try {
+                    if (rawValue instanceof Number n) {
+                        result.put(attr.getName(), n);
+                    } else {
+                        result.put(attr.getName(), new java.math.BigDecimal(rawValue.toString().trim()));
+                    }
+                } catch (NumberFormatException ex) {
+                    throw new RuntimeException("Trường '" + attr.getLabel() + "' phải là số");
+                }
+            } else {
+                // TEXT / TEXTAREA: lưu nguyên dạng chuỗi đã trim
+                result.put(attr.getName(), rawValue.toString().trim());
+            }
+        }
+
+        return result;
     }
 
     @Override

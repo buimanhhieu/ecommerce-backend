@@ -11,6 +11,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
+import java.util.Map;
 
 @Data
 @Builder
@@ -39,4 +40,7 @@ public class ProductCreateRequest {
     // Người dùng chỉ có quyền quyết định lúc tạo ra có đăng bán luôn không
     @NotNull(message = "Trạng thái sản phẩm (ACTIVE/DISABLED) là bắt buộc")
     private ProductStatus status;
+
+    // Giá trị các trường thông tin theo schema của danh mục (vd: {"material": "Cotton"})
+    private Map<String, Object> attributes;
 }
