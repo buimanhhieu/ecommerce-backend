@@ -11,6 +11,7 @@ public class MergeCartRequest {
     public static class MergeCartItemRequest {
         private String productId;
         private String variantId;
+        private String variantName;
         private String name;
         private String image;
         private Integer quantity;

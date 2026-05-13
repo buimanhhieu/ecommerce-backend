@@ -9,6 +9,7 @@ public class CartItemResponse {
     private String id;
     private String productId;
     private String variantId;
+    private String variantName;
     private String name;
     private String image;
     private String sellerId;
