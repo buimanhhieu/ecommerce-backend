@@ -12,6 +12,7 @@ import com.ecommerce.product.entity.Product;
 import com.ecommerce.product.entity.ProductImage;
 import com.ecommerce.product.entity.ProductStatus;
 import com.ecommerce.product.entity.ProductVariant;
+import com.ecommerce.product.exception.NotFoundException;
 import com.ecommerce.product.kafka.event.ProductCreatedEvent;
 import com.ecommerce.product.kafka.producer.ProductEventProducer;
 import com.ecommerce.product.repository.*;
@@ -170,7 +171,7 @@ public class ProductServiceImpl implements ProductService {
     @Cacheable(value = "product", key = "#productId")
     public ProductResponse getProductById(String productId) {
         Product product = productRepository.findById(productId)
-                .orElseThrow(() -> new RuntimeException("Sản phẩm không tìm thấy!"));
+                .orElseThrow(() -> new NotFoundException("Sản phẩm không tồn tại"));
         return mapToProductResponse(product);
     }
 
