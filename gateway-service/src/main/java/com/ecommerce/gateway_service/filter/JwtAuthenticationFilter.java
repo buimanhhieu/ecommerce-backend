@@ -41,12 +41,15 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
         boolean isPublicUserSearch = path.equals("/api/users/sellers/search") && method.equals("GET");
         boolean isPublicShop = path.startsWith("/api/users/shops/") && method.equals("GET");
         boolean isPublicVoucherShop = path.startsWith("/api/orders/vouchers/shop/") && method.equals("GET");
-
-        if (isAuth || isPublicProduct || isWebsocket || isHealthCheck || isStripeWebhook || isPublicUserSearch || isPublicShop || isPublicVoucherShop) {
-            return chain.filter(exchange);
-        }
+        boolean isPublic = isAuth || isPublicProduct || isWebsocket || isHealthCheck || isStripeWebhook
+                || isPublicUserSearch || isPublicShop || isPublicVoucherShop;
 
         String authHeader = request.getHeaders().getFirst("Authorization");
+
+        // Public endpoint with no Authorization → pass through anonymously
+        if (isPublic && (authHeader == null || !authHeader.startsWith("Bearer "))) {
+            return chain.filter(exchange);
+        }
 
         if (authHeader == null || !authHeader.startsWith("Bearer ")) {
             throw new RuntimeException("UNAUTHORIZED");
@@ -55,6 +58,10 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
         String token = authHeader.substring(7);
 
         if (!jwtUtil.validateToken(token)) {
+            // For public endpoints, an invalid token shouldn't block access — just skip injection
+            if (isPublic) {
+                return chain.filter(exchange);
+            }
             throw new RuntimeException("INVALID_TOKEN");
         }
 
