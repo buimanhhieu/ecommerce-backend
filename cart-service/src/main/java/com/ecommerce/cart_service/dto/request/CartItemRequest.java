@@ -12,6 +12,8 @@ public class CartItemRequest {
 
     private String variantId;
 
+    private String variantName;
+
     @Min(1)
     private Integer quantity;
 
