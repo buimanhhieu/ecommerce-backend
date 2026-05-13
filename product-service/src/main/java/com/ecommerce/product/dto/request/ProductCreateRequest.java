@@ -11,6 +11,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Map;
 
 @Data
@@ -43,4 +44,6 @@ public class ProductCreateRequest {
 
     // Giá trị các trường thông tin theo schema của danh mục (vd: {"material": "Cotton"})
     private Map<String, Object> attributes;
+
+    private List<VariantPayload> variants;
 }

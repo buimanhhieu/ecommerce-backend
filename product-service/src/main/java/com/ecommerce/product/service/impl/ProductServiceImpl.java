@@ -2,6 +2,7 @@ package com.ecommerce.product.service.impl;
 
 import com.ecommerce.product.dto.request.ProductCreateRequest;
 import com.ecommerce.product.dto.request.ProductUpdateRequest;
+import com.ecommerce.product.dto.request.VariantPayload;
 import com.ecommerce.product.dto.response.ProductResponse;
 import com.ecommerce.product.dto.response.VariantResponse;
 import com.ecommerce.product.entity.AttributeType;
@@ -10,6 +11,7 @@ import com.ecommerce.product.entity.CategoryAttribute;
 import com.ecommerce.product.entity.Product;
 import com.ecommerce.product.entity.ProductImage;
 import com.ecommerce.product.entity.ProductStatus;
+import com.ecommerce.product.entity.ProductVariant;
 import com.ecommerce.product.kafka.event.ProductCreatedEvent;
 import com.ecommerce.product.kafka.producer.ProductEventProducer;
 import com.ecommerce.product.repository.*;
@@ -86,6 +88,14 @@ public class ProductServiceImpl implements ProductService {
         // 3. (DATABASE) Lưu Sản phẩm xuống đĩa cứng PostgreSQL
         Product savedProduct = productRepository.save(newProduct);
 
+        // 3.1 Lưu các biến thể (nếu có)
+        boolean hasVariants = request.getVariants() != null && !request.getVariants().isEmpty();
+        if (hasVariants) {
+            for (VariantPayload payload : request.getVariants()) {
+                productVariantRepository.save(buildVariantEntity(savedProduct, payload, null));
+            }
+        }
+
         // 4. (KAFKA) Nếu Sản phẩm đăng lên là ACTIVE, bắn tin nhắn rủ mọi người đi mua
         if (savedProduct.getStatus() == ProductStatus.ACTIVE) {
             ProductCreatedEvent event = ProductCreatedEvent.builder()
@@ -98,7 +108,11 @@ public class ProductServiceImpl implements ProductService {
             productEventProducer.sendProductCreatedEvent(event);
         }
 
-        return mapToProductResponse(savedProduct);
+        // Reload để collection variants được fill khi map response
+        Product refreshed = hasVariants
+                ? productRepository.findById(savedProduct.getId()).orElse(savedProduct)
+                : savedProduct;
+        return mapToProductResponse(refreshed);
     }
 
     @Override
@@ -211,8 +225,8 @@ public class ProductServiceImpl implements ProductService {
         List<VariantResponse> variants = product.getVariants() != null ?
                 product.getVariants().stream().map(v -> VariantResponse.builder()
                         .id(v.getId())
-                        .color(v.getName())
-                        .size(null)
+                        .color(v.getColor() != null ? v.getColor() : v.getName())
+                        .size(v.getSize())
                         .additionalPrice(v.getPrice().subtract(product.getPrice()))
                         .stock(v.getStock())
                         .build()
@@ -281,7 +295,73 @@ public class ProductServiceImpl implements ProductService {
         }
 
         Product savedProduct = productRepository.save(product);
+
+        // Đồng bộ danh sách variant nếu request có truyền — merge theo id, xóa các id không còn
+        if (request.getVariants() != null) {
+            syncVariants(savedProduct, request.getVariants());
+            savedProduct = productRepository.findById(savedProduct.getId()).orElse(savedProduct);
+        }
+
         return mapToProductResponse(savedProduct);
+    }
+
+    /**
+     * Đồng bộ variant theo payload từ frontend:
+     *  - id trùng với variant hiện có  → update
+     *  - không có id (hoặc id rỗng)    → tạo mới
+     *  - variant cũ không nằm trong payload → xóa
+     */
+    private void syncVariants(Product product, List<VariantPayload> incoming) {
+        List<ProductVariant> existing = productVariantRepository.findByProductId(product.getId());
+        Map<String, ProductVariant> byId = existing.stream()
+                .collect(Collectors.toMap(ProductVariant::getId, v -> v));
+
+        Set<String> keepIds = new HashSet<>();
+        for (VariantPayload payload : incoming) {
+            ProductVariant target = (payload.getId() != null && byId.containsKey(payload.getId()))
+                    ? byId.get(payload.getId())
+                    : null;
+            ProductVariant entity = buildVariantEntity(product, payload, target);
+            ProductVariant saved = productVariantRepository.save(entity);
+            keepIds.add(saved.getId());
+        }
+
+        for (ProductVariant old : existing) {
+            if (!keepIds.contains(old.getId())) {
+                productVariantRepository.delete(old);
+            }
+        }
+    }
+
+    private ProductVariant buildVariantEntity(Product product, VariantPayload payload, ProductVariant existing) {
+        String color = payload.getColor() != null ? payload.getColor().trim() : null;
+        String size = payload.getSize() != null ? payload.getSize().trim() : null;
+        if ((color == null || color.isEmpty()) && (size == null || size.isEmpty())) {
+            throw new RuntimeException("Biến thể phải có ít nhất một trong hai: màu hoặc size");
+        }
+
+        String label;
+        if (color != null && !color.isEmpty() && size != null && !size.isEmpty()) {
+            label = color + " " + size;
+        } else if (color != null && !color.isEmpty()) {
+            label = color;
+        } else {
+            label = size;
+        }
+
+        BigDecimal additional = payload.getAdditionalPrice() != null
+                ? payload.getAdditionalPrice() : BigDecimal.ZERO;
+        BigDecimal price = product.getPrice().add(additional);
+        int stock = payload.getStock() != null ? payload.getStock() : 0;
+
+        ProductVariant entity = existing != null ? existing : ProductVariant.builder().build();
+        entity.setProduct(product);
+        entity.setName(label);
+        entity.setColor(color == null || color.isEmpty() ? null : color);
+        entity.setSize(size == null || size.isEmpty() ? null : size);
+        entity.setPrice(price);
+        entity.setStock(stock);
+        return entity;
     }
 
     /**
