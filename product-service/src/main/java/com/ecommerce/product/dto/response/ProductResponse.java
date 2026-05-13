@@ -9,6 +9,7 @@ import lombok.NoArgsConstructor;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 
 @Data
 @Builder
@@ -33,4 +34,5 @@ public class ProductResponse {
     private LocalDate createdAt;
     private List<String> images;
     private String sellerId;
+    private Map<String, Object> attributes;
 }

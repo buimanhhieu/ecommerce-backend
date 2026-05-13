@@ -3,12 +3,16 @@ package com.ecommerce.product.entity;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.UpdateTimestamp;
+import org.hibernate.type.SqlTypes;
 import jakarta.persistence.Index;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 @Entity
 @Data
@@ -74,6 +78,13 @@ public class Product {
     @UpdateTimestamp
     @Column(name = "updated_at")
     private LocalDate updatedAt;
+
+    // Giá trị các trường thông tin chi tiết theo schema của danh mục.
+    // Key trùng với CategoryAttribute.name (vd: {"material": "Cotton", "length_cm": 90}).
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(columnDefinition = "jsonb")
+    @Builder.Default
+    private Map<String, Object> attributes = new HashMap<>();
 
      @OneToMany(mappedBy = "product", cascade = CascadeType.ALL)
      private List<ProductImage> images;
