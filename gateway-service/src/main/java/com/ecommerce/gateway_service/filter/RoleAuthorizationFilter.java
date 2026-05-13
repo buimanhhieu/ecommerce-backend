@@ -21,9 +21,20 @@ public class RoleAuthorizationFilter implements GlobalFilter, Ordered {
         String path = request.getURI().getPath();
         String method = request.getMethod().name();
         boolean isProductReviewWrite = path.matches("/api/products/[^/]+/reviews") && method.equals("POST");
+        boolean isCategoryAttributeWrite = path.matches("/api/products/categories/[^/]+/attributes(/[^/]+)?")
+                && (method.equals("POST") || method.equals("PUT") || method.equals("DELETE"));
 
         // Gateway Authentication Filter already injected the role if authenticated
         String role = request.getHeaders().getFirst("X-Role");
+
+        // Chỉ ADMIN được cấu hình schema attribute của danh mục
+        if (isCategoryAttributeWrite) {
+            if (!"ADMIN".equals(role)) {
+                logger.warn("User with role {} is forbidden from {} {}", role, method, path);
+                throw new RuntimeException("FORBIDDEN");
+            }
+            return chain.filter(exchange);
+        }
 
         // Only SELLER and ADMIN can create/update/delete products
         if (path.startsWith("/api/products") && (method.equals("POST") || method.equals("PUT") || method.equals("DELETE"))) {
