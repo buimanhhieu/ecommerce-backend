@@ -1,6 +1,5 @@
 package com.ecommerce.order_service.service.impl;
 
-import com.ecommerce.order_service.component.CartClient;
 import com.ecommerce.order_service.component.OrderEventPublisher;
 import com.ecommerce.order_service.component.OrderCalculator;
 import com.ecommerce.order_service.component.OrderValidator;
@@ -35,7 +34,6 @@ public class OrderServiceImpl implements OrderService {
     private final OrderRepository repository;
     private final OrderCalculator orderCalculator;
     private final OrderValidator orderValidator;
-    private final CartClient cartClient;
     private final OrderPersistenceHandler persistenceHandler;
     private final OrderEventPublisher orderEventPublisher;
     private final RestTemplate restTemplate;
@@ -85,8 +83,8 @@ public class OrderServiceImpl implements OrderService {
         // 4. Decrement stock — HTTP call after DB commit (Circuit Breaker)
         orderValidator.decrementStock(request.getItems());
 
-        // 5. Clear cart — HTTP call after DB commit (Circuit Breaker)
-        // cartClient.clearCart(userId); // Commented out to allow frontend selective item removal
+        // 5. Clear cart items đã đặt — do frontend tự xoá theo từng id để chỉ xoá item được chọn,
+        // tránh wipe sạch giỏ hàng khi user chỉ checkout một phần.
 
         return mapToResponse(savedOrder);
     }
