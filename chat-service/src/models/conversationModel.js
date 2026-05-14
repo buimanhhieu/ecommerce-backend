@@ -140,8 +140,8 @@ const updateLastMessage = async (conversation, message) => {
       UpdateExpression:
         "SET lastMessage = :msg, lastMessageAt = :ts, #ttl = :ttl" +
         (isFromUser
-          ? ", unreadSeller = unreadSeller + :one"
-          : ", unreadUser = unreadUser + :one"),
+          ? ", unreadSeller = if_not_exists(unreadSeller, :zero) + :one"
+          : ", unreadUser = if_not_exists(unreadUser, :zero) + :one"),
       ExpressionAttributeNames: {
         "#ttl": "ttl",
       },
@@ -150,7 +150,7 @@ const updateLastMessage = async (conversation, message) => {
         ":ts": Date.now(),
         ":ttl": getTTL(),
         ":one": 1,
-        ":emptyList": [],
+        ":zero": 0,
       },
     }),
   );
@@ -279,9 +279,9 @@ const updateDirectLastMessage = async (conversationId, senderId, recipientId, me
     docClient.send(new UpdateCommand({
       TableName: TABLE,
       Key: { PK: `USER#${recipientId}`, SK: `CONV#${conversationId}` },
-      UpdateExpression: "SET lastMessage = :msg, lastMessageAt = :ts, #ttl = :ttl, unreadUser = unreadUser + :one",
+      UpdateExpression: "SET lastMessage = :msg, lastMessageAt = :ts, #ttl = :ttl, unreadUser = if_not_exists(unreadUser, :zero) + :one",
       ExpressionAttributeNames: { "#ttl": "ttl" },
-      ExpressionAttributeValues: { ":msg": preview, ":ts": now, ":ttl": getTTL(), ":one": 1 },
+      ExpressionAttributeValues: { ":msg": preview, ":ts": now, ":ttl": getTTL(), ":one": 1, ":zero": 0 },
     })),
   ]);
 };
