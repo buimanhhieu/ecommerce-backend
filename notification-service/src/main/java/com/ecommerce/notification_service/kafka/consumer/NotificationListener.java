@@ -107,29 +107,36 @@ public class NotificationListener {
         );
 
         if ("CONFIRMED".equals(event.getStatus())) {
-            sendConfirmedEmail(event.getUserId(), event.getOrderId());
+            sendStatusEmail(event.getUserId(), event.getOrderId(),
+                    "ZORA — Đơn hàng đã được xác nhận",
+                    "Người bán đã xác nhận đơn hàng #" + event.getOrderId().substring(0, 8).toUpperCase()
+                            + " của bạn và đang chuẩn bị hàng để giao.");
+        } else if ("SHIPPING".equals(event.getStatus())) {
+            sendStatusEmail(event.getUserId(), event.getOrderId(),
+                    "ZORA — Đơn hàng đang được giao",
+                    "Đơn hàng #" + event.getOrderId().substring(0, 8).toUpperCase()
+                            + " của bạn đã được giao cho đơn vị vận chuyển và đang trên đường đến bạn.");
         }
     }
 
-    private void sendConfirmedEmail(String userId, String orderId) {
+    private void sendStatusEmail(String userId, String orderId, String subject, String body) {
         UserClient.UserInfo user = userClient.getById(userId);
         if (user == null || user.email() == null) {
-            log.warn("Không gửi được email xác nhận đơn {}: không tìm thấy email user {}", orderId, userId);
+            log.warn("Không gửi được email cho đơn {}: không tìm thấy email user {}", orderId, userId);
             return;
         }
         try {
             SimpleMailMessage mail = new SimpleMailMessage();
             mail.setTo(user.email());
-            mail.setSubject("ZORA — Đơn hàng đã được xác nhận");
+            mail.setSubject(subject);
             mail.setText("Xin chào " + (user.fullName() != null ? user.fullName() : "bạn") + ",\n\n"
-                    + "Người bán đã xác nhận đơn hàng #" + orderId.substring(0, 8).toUpperCase()
-                    + " của bạn và đang chuẩn bị hàng để giao.\n\n"
+                    + body + "\n\n"
                     + "Bạn có thể theo dõi đơn hàng tại mục \"Đơn hàng của tôi\" trên ZORA.\n\n"
                     + "Cảm ơn bạn đã mua sắm tại ZORA!\n\nTrân trọng,\nĐội ngũ ZORA");
             mailSender.send(mail);
-            log.info("[EMAIL] Đã gửi email xác nhận đơn {} tới {}", orderId, user.email());
+            log.info("[EMAIL] Đã gửi email \"{}\" cho đơn {} tới {}", subject, orderId, user.email());
         } catch (Exception e) {
-            log.error("[EMAIL] Gửi email xác nhận đơn {} thất bại: {}", orderId, e.getMessage());
+            log.error("[EMAIL] Gửi email cho đơn {} thất bại: {}", orderId, e.getMessage());
         }
     }
 
