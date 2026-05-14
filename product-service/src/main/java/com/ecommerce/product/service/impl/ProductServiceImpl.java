@@ -517,6 +517,10 @@ public class ProductServiceImpl implements ProductService {
 
     @Override
     @Transactional
+    @Caching(evict = {
+            @CacheEvict(value = "product", key = "#productId"),
+            @CacheEvict(value = "products", allEntries = true)
+    })
     public void decrementStock(String productId, String variantId, int quantity) {
         if (variantId != null && !variantId.isEmpty()) {
             int updated = productVariantRepository.decrementStockAtomic(variantId, quantity);
