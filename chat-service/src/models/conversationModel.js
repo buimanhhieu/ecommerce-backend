@@ -320,6 +320,11 @@ const resetDirectUnread = async (userId, conversationId) => {
  * Khi status = PENDING, lưu thêm `requestSentBy` (userId gửi lời mời) để phía
  * nhận có thể accept; phía gửi không thể tự accept.
  * Khi status khác (ACCEPTED/NONE), xoá `requestSentBy`.
+ *
+ * QUAN TRỌNG: dùng ConditionExpression `attribute_exists(PK)` để DynamoDB
+ * không tự tạo item rỗng khi record không tồn tại. Trước đây với PRODUCT conv
+ * chỉ có buyer's record, update bên seller tạo ra orphan stub không có
+ * userId/sellerId, khiến sendMessage sau đó không xác định được recipient.
  */
 const updateFriendshipStatus = async (conversationId, userId1, userId2, status, requestSentBy = null) => {
   const isPending = status === "PENDING" && !!requestSentBy;
@@ -330,20 +335,19 @@ const updateFriendshipStatus = async (conversationId, userId1, userId2, status, 
     ? { ":s": status, ":req": requestSentBy }
     : { ":s": status };
 
-  await Promise.all([
-    docClient.send(new UpdateCommand({
-      TableName: TABLE,
-      Key: { PK: `USER#${userId1}`, SK: `CONV#${conversationId}` },
-      UpdateExpression: updateExpr,
-      ExpressionAttributeValues: exprValues,
-    })),
-    docClient.send(new UpdateCommand({
-      TableName: TABLE,
-      Key: { PK: `USER#${userId2}`, SK: `CONV#${conversationId}` },
-      UpdateExpression: updateExpr,
-      ExpressionAttributeValues: exprValues,
-    })),
-  ]);
+  const updateOne = (userId) => docClient.send(new UpdateCommand({
+    TableName: TABLE,
+    Key: { PK: `USER#${userId}`, SK: `CONV#${conversationId}` },
+    UpdateExpression: updateExpr,
+    ConditionExpression: "attribute_exists(PK)",
+    ExpressionAttributeValues: exprValues,
+  })).catch((err) => {
+    // ConditionalCheckFailed = record không tồn tại (vd: PRODUCT conv chỉ có
+    // 1 record của buyer, seller không có) — bỏ qua, không tạo stub rỗng.
+    if (err?.name !== 'ConditionalCheckFailedException') throw err;
+  });
+
+  await Promise.all([updateOne(userId1), updateOne(userId2)]);
 };
 
 module.exports = {

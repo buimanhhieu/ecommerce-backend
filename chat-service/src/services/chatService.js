@@ -66,8 +66,10 @@ const sendMessage = async ({ conversationId, senderId, senderRole, type, content
   // Try to get conversation from sender's own record first
   let conversation = await conversationModel.getUserConversationRecord(senderId, conversationId);
 
-  if (!conversation) {
-    // Fallback scan (for PRODUCT convs where sender is a seller with no PK record)
+  // Một số record có thể là stub rỗng (chỉ có PK/SK/friendshipStatus), ví dụ
+  // do lịch sử friend request áp lên PRODUCT conv không có sender-side record.
+  // Stub không có userId/sellerId → coi như không tồn tại để fallback sang scan.
+  if (!conversation || !conversation.userId || !conversation.sellerId) {
     conversation = await conversationModel.getConversationById(conversationId);
     if (!conversation) throw new Error('Conversation not found');
     if (conversation.userId !== senderId && conversation.sellerId !== senderId) {
