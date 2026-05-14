@@ -527,6 +527,7 @@ public class ProductServiceImpl implements ProductService {
             if (updated == 0) {
                 throw new RuntimeException("Không đủ tồn kho cho variant: " + variantId);
             }
+            productRepository.incrementSoldCount(productId, quantity);
         } else {
             int updated = productRepository.decrementStockAtomic(productId, quantity);
             if (updated == 0) {

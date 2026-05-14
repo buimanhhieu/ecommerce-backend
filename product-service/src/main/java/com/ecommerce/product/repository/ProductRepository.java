@@ -71,6 +71,10 @@ public interface ProductRepository extends JpaRepository<Product, String> {
     @Query("UPDATE Product p SET p.stock = p.stock - :qty, p.soldCount = p.soldCount + :qty WHERE p.id = :id AND p.stock >= :qty")
     int decrementStockAtomic(@Param("id") String id, @Param("qty") int qty);
 
+    @Modifying
+    @Query("UPDATE Product p SET p.soldCount = p.soldCount + :qty WHERE p.id = :id")
+    int incrementSoldCount(@Param("id") String id, @Param("qty") int qty);
+
     // Admin: list tất cả sản phẩm bất kể status, hỗ trợ filter
     @Query(value = "SELECT p FROM Product p JOIN FETCH p.category c WHERE " +
            "(COALESCE(:keyword, '') = '' OR UPPER(p.name) LIKE UPPER(CONCAT('%', :keyword, '%'))) AND " +
