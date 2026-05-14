@@ -500,7 +500,7 @@ const registerChatHandlers = (io) => {
       });
     });
 
-    socket.on('disconnect', () => {
+    socket.on('disconnect', async () => {
       const currentCount = onlineUserCounts.get(socket.userId) || 0;
       if (currentCount <= 1) {
         onlineUserCounts.delete(socket.userId);
@@ -509,9 +509,13 @@ const registerChatHandlers = (io) => {
         onlineUserCounts.set(socket.userId, currentCount - 1);
       }
 
-      // Clean up any group calls this user was in
-      activeGroupCalls.forEach(async (meta, callId) => {
-        if (!meta.participants.has(socket.userId)) return; // Map.has works same as Set.has
+      // Clean up any group calls this user was in.
+      // forEach không await async callback → trước đây save CALL message có thể
+      // chạy sau khi handler kết thúc, gây race. Dùng for-of + snapshot entries
+      // để vừa await tuần tự vừa tránh mutate trong khi iter.
+      const callEntries = Array.from(activeGroupCalls.entries());
+      for (const [callId, meta] of callEntries) {
+        if (!meta.participants.has(socket.userId)) continue;
 
         meta.participants.delete(socket.userId);
         io.to(`gcall:${callId}`).emit('group_call_participant_left', {
@@ -549,7 +553,7 @@ const registerChatHandlers = (io) => {
             console.error('[GCALL] failed to save call message on disconnect:', saveErr.message);
           }
         }
-      });
+      }
       console.log(`User disconnected: ${socket.userId}`);
     });
   });
