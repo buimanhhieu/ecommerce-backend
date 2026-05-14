@@ -203,12 +203,18 @@ const registerChatHandlers = (io) => {
         const meta = activeCalls.get(callId);
         activeCalls.delete(callId);
 
-        // Notify the caller
-        socket.to(conversationId).emit('call_rejected', {
+        const rejectPayload = {
           conversationId,
           callId,
           rejecterId: socket.userId,
-        });
+        };
+
+        // Notify the caller — emit cả conversation room và personal room
+        // (caller có thể không ở /chat khi recipient bấm từ chối)
+        socket.to(conversationId).emit('call_rejected', rejectPayload);
+        if (meta?.callerId && meta.callerId !== socket.userId) {
+          io.to(`user:${meta.callerId}`).emit('call_rejected', rejectPayload);
+        }
 
         // Save "missed call" message so both parties see it in history
         const callType = meta?.callType || 'video';
@@ -243,11 +249,27 @@ const registerChatHandlers = (io) => {
         const meta = activeCalls.get(callId);
         activeCalls.delete(callId);
 
-        socket.to(conversationId).emit('call_ended', {
+        const endedPayload = {
           conversationId,
           callId,
           endedById: socket.userId,
-        });
+        };
+
+        // Emit to conversation room (cho user đang ở /chat)
+        socket.to(conversationId).emit('call_ended', endedPayload);
+
+        // Emit thêm vào personal room của bên kia (cho user không ở /chat,
+        // họ chỉ join user:${id}, không join conversationId)
+        try {
+          const conversation = await conversationModel.getConversationById(conversationId);
+          if (conversation) {
+            [conversation.userId, conversation.sellerId, meta?.callerId]
+              .filter((uid) => uid && uid !== socket.userId)
+              .forEach((uid) => io.to(`user:${uid}`).emit('call_ended', endedPayload));
+          }
+        } catch (lookupErr) {
+          console.error('[CALL] call_end recipient lookup failed:', lookupErr.message);
+        }
 
         // Calculate actual duration
         let callDuration = duration || 0;
