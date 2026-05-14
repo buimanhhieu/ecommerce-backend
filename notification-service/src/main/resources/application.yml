@@ -30,7 +30,9 @@ spring:
         spring.json.type.mapping: >
           com.ecommerce.product.kafka.event.ProductCreatedEvent:com.ecommerce.notification_service.kafka.event.ProductCreatedEvent,
           com.ecommerce.user_service.kafka.event.SellerApplicationDecidedEvent:com.ecommerce.notification_service.kafka.event.SellerApplicationDecidedEvent,
-          com.ecommerce.user_service.kafka.event.UserBannedEvent:com.ecommerce.notification_service.kafka.event.UserBannedEvent
+          com.ecommerce.user_service.kafka.event.UserBannedEvent:com.ecommerce.notification_service.kafka.event.UserBannedEvent,
+          com.ecommerce.order_service.kafka.event.OrderCreatedEvent:com.ecommerce.notification_service.kafka.event.OrderCreatedEvent,
+          com.ecommerce.order_service.kafka.event.OrderStatusChangedEvent:com.ecommerce.notification_service.kafka.event.OrderStatusChangedEvent
 
   mail:
     host: ${MAIL_HOST:smtp.gmail.com}

@@ -1,5 +1,6 @@
 package com.ecommerce.notification_service.kafka.consumer;
 
+import com.ecommerce.notification_service.client.UserClient;
 import com.ecommerce.notification_service.dto.request.NotificationRequest;
 import com.ecommerce.notification_service.entity.NotificationType;
 import com.ecommerce.notification_service.kafka.event.OrderCreatedEvent;
@@ -24,6 +25,7 @@ public class NotificationListener {
 
     private final NotificationService notificationService;
     private final JavaMailSender mailSender;
+    private final UserClient userClient;
 
     // Lắng nghe sự kiện sản phẩm mới được đăng
     @KafkaListener(topics = "product_events", groupId = "notification-group")
@@ -103,6 +105,32 @@ public class NotificationListener {
                         .message(message)
                         .build()
         );
+
+        if ("CONFIRMED".equals(event.getStatus())) {
+            sendConfirmedEmail(event.getUserId(), event.getOrderId());
+        }
+    }
+
+    private void sendConfirmedEmail(String userId, String orderId) {
+        UserClient.UserInfo user = userClient.getById(userId);
+        if (user == null || user.email() == null) {
+            log.warn("Không gửi được email xác nhận đơn {}: không tìm thấy email user {}", orderId, userId);
+            return;
+        }
+        try {
+            SimpleMailMessage mail = new SimpleMailMessage();
+            mail.setTo(user.email());
+            mail.setSubject("ZORA — Đơn hàng đã được xác nhận");
+            mail.setText("Xin chào " + (user.fullName() != null ? user.fullName() : "bạn") + ",\n\n"
+                    + "Người bán đã xác nhận đơn hàng #" + orderId.substring(0, 8).toUpperCase()
+                    + " của bạn và đang chuẩn bị hàng để giao.\n\n"
+                    + "Bạn có thể theo dõi đơn hàng tại mục \"Đơn hàng của tôi\" trên ZORA.\n\n"
+                    + "Cảm ơn bạn đã mua sắm tại ZORA!\n\nTrân trọng,\nĐội ngũ ZORA");
+            mailSender.send(mail);
+            log.info("[EMAIL] Đã gửi email xác nhận đơn {} tới {}", orderId, user.email());
+        } catch (Exception e) {
+            log.error("[EMAIL] Gửi email xác nhận đơn {} thất bại: {}", orderId, e.getMessage());
+        }
     }
 
     // Lắng nghe sự kiện đơn hàng được giao đi
