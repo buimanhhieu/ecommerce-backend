@@ -25,4 +25,11 @@ public class OrderRequest {
     private String paymentMethod;
 
     private String voucherId;
+
+    // GHN ID của địa chỉ giao hàng — bắt buộc để backend tính fee
+    private Integer toGhnDistrictId;
+    private String toGhnWardCode;
+
+    // Fee tổng client-side hiển thị — backend sẽ tính lại để verify
+    private Double clientShippingFee;
 }

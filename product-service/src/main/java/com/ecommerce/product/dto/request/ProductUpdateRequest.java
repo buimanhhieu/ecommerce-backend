@@ -16,4 +16,8 @@ public class ProductUpdateRequest {
     private ProductStatus status;
     private Map<String, Object> attributes;
     private List<VariantPayload> variants;
+    private Integer weightG;
+    private Integer lengthCm;
+    private Integer widthCm;
+    private Integer heightCm;
 }

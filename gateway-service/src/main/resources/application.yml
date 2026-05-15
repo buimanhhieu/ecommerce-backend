@@ -82,6 +82,13 @@ spring:
           filters:
             - RewritePath=/api/orders(?<segment>/?.*), /orders$\{segment}
 
+        - id: shipping-service
+          uri: http://${ORDER_SERVICE_URL:order-service:8085}
+          predicates:
+            - Path=/api/shipping/**
+          filters:
+            - RewritePath=/api/shipping(?<segment>/?.*), /shipping$\{segment}
+
         - id: payment-service
           uri: http://${PAYMENT_SERVICE_URL:payment-service:8086}
           predicates:

@@ -86,6 +86,22 @@ public class Product {
     @Builder.Default
     private Map<String, Object> attributes = new HashMap<>();
 
+    @Column(name = "weight_g")
+    @Builder.Default
+    private Integer weightG = 500;
+
+    @Column(name = "length_cm")
+    @Builder.Default
+    private Integer lengthCm = 20;
+
+    @Column(name = "width_cm")
+    @Builder.Default
+    private Integer widthCm = 15;
+
+    @Column(name = "height_cm")
+    @Builder.Default
+    private Integer heightCm = 10;
+
      @OneToMany(mappedBy = "product", cascade = CascadeType.ALL)
      private List<ProductImage> images;
      @OneToMany(mappedBy = "product", cascade = CascadeType.ALL)

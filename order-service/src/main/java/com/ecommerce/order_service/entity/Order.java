@@ -40,6 +40,9 @@ public class Order {
     @Column(name = "discount_amount")
     private Double discountAmount;
 
+    @Column(name = "shipping_fee")
+    private Double shippingFee;
+
     @Embedded
     private ShippingAddress shippingAddress;
 

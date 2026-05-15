@@ -72,4 +72,29 @@ public class SellerProfile {
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;
+
+    // Warehouse address — dùng cho tính phí ship (from address)
+    @Column(name = "warehouse_province", length = 100)
+    private String warehouseProvince;
+
+    @Column(name = "warehouse_district", length = 100)
+    private String warehouseDistrict;
+
+    @Column(name = "warehouse_ward", length = 100)
+    private String warehouseWard;
+
+    @Column(name = "warehouse_street", length = 255)
+    private String warehouseStreet;
+
+    @Column(name = "warehouse_phone", length = 20)
+    private String warehousePhone;
+
+    @Column(name = "warehouse_ghn_province_id")
+    private Integer warehouseGhnProvinceId;
+
+    @Column(name = "warehouse_ghn_district_id")
+    private Integer warehouseGhnDistrictId;
+
+    @Column(name = "warehouse_ghn_ward_code", length = 32)
+    private String warehouseGhnWardCode;
 }

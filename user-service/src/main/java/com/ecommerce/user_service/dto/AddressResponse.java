@@ -21,4 +21,8 @@ public class AddressResponse {
 
     @JsonProperty("default")
     private Boolean isDefault;
+
+    private Integer ghnProvinceId;
+    private Integer ghnDistrictId;
+    private String ghnWardCode;
 }

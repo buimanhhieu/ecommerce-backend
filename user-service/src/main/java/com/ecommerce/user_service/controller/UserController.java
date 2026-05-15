@@ -4,6 +4,8 @@ import com.ecommerce.user_service.dto.AddressRequest;
 import com.ecommerce.user_service.dto.AddressResponse;
 import com.ecommerce.user_service.dto.UserProfileRequest;
 import com.ecommerce.user_service.dto.UserResponse;
+import com.ecommerce.user_service.dto.WarehouseRequest;
+import com.ecommerce.user_service.dto.WarehouseResponse;
 import com.ecommerce.user_service.service.UserService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -121,5 +123,29 @@ public class UserController {
         if (userId == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         userService.deleteAddress(userId, addressId);
         return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/me/warehouse")
+    public ResponseEntity<WarehouseResponse> getMyWarehouse(
+            Principal principal,
+            @RequestHeader(value = "X-User-Id", required = false) String headerUserId) {
+        String userId = resolveUserId(principal, headerUserId);
+        if (userId == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        return ResponseEntity.ok(userService.getMyWarehouse(userId));
+    }
+
+    @PutMapping("/me/warehouse")
+    public ResponseEntity<WarehouseResponse> updateMyWarehouse(
+            Principal principal,
+            @RequestHeader(value = "X-User-Id", required = false) String headerUserId,
+            @RequestBody WarehouseRequest request) {
+        String userId = resolveUserId(principal, headerUserId);
+        if (userId == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        return ResponseEntity.ok(userService.updateMyWarehouse(userId, request));
+    }
+
+    @GetMapping("/{sellerId}/warehouse")
+    public ResponseEntity<WarehouseResponse> getSellerWarehouse(@PathVariable("sellerId") String sellerId) {
+        return ResponseEntity.ok(userService.getSellerWarehouse(sellerId));
     }
 }
