@@ -23,8 +23,6 @@ public class Order {
 
     private Double totalPrice;
 
-    private Double shippingFee;
-    
     private Double discount;
 
     private String status; // PENDING, CONFIRMED, SHIPPING, DELIVERED, CANCELLED
@@ -44,10 +42,14 @@ public class Order {
     @Column(name = "discount_amount")
     private Double discountAmount;
 
+    @Column(name = "shipping_fee")
+    private Double shippingFee;
+
     @Embedded
     private ShippingAddress shippingAddress;
 
     @OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
+    @Builder.Default
     private List<OrderItem> items = new ArrayList<>();
 
     private LocalDateTime createdAt;

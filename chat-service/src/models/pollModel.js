@@ -72,28 +72,35 @@ const closePoll = async (groupId, pollId) => {
 /**
  * Atomically update voteCount on a specific option.
  * delta = +1 or -1
+ *
+ * Dùng UpdateExpression `ADD options[idx].voteCount :delta` để DynamoDB tự
+ * tăng/giảm nguyên tử, tránh race khi 2 user vote song song (read-modify-write
+ * cũ sẽ ghi đè nhau và mất 1 vote).
+ *
+ * options là list — index có thể đổi nếu admin thêm/xoá option, nhưng theo
+ * design hiện tại options chỉ được set lúc tạo poll, không sửa sau đó.
+ * pollVoteModel kiểm tra vote tồn tại trước khi gọi delta = -1, nên không
+ * cần ConditionExpression bảo vệ voteCount âm.
  */
 const updateOptionVoteCount = async (groupId, pollId, optionId, delta) => {
   const poll = await getPoll(groupId, pollId);
   if (!poll) return null;
 
-  const updatedOptions = poll.options.map((opt) =>
-    opt.optionId === optionId
-      ? { ...opt, voteCount: Math.max(0, (opt.voteCount || 0) + delta) }
-      : opt
-  );
+  const idx = (poll.options || []).findIndex((opt) => opt.optionId === optionId);
+  if (idx === -1) return null;
 
   await docClient.send(
     new UpdateCommand({
       TableName: TABLE,
       Key: { PK: `GROUP#${groupId}`, SK: `POLL#${pollId}` },
-      UpdateExpression: 'SET #opts = :opts',
+      UpdateExpression: `ADD #opts[${idx}].voteCount :delta`,
       ExpressionAttributeNames: { '#opts': 'options' },
-      ExpressionAttributeValues: { ':opts': updatedOptions },
+      ExpressionAttributeValues: { ':delta': delta },
     })
   );
 
-  return updatedOptions;
+  const refreshed = await getPoll(groupId, pollId);
+  return refreshed?.options || null;
 };
 
 /**

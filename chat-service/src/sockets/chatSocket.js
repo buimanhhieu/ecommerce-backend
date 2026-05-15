@@ -203,12 +203,18 @@ const registerChatHandlers = (io) => {
         const meta = activeCalls.get(callId);
         activeCalls.delete(callId);
 
-        // Notify the caller
-        socket.to(conversationId).emit('call_rejected', {
+        const rejectPayload = {
           conversationId,
           callId,
           rejecterId: socket.userId,
-        });
+        };
+
+        // Notify the caller — emit cả conversation room và personal room
+        // (caller có thể không ở /chat khi recipient bấm từ chối)
+        socket.to(conversationId).emit('call_rejected', rejectPayload);
+        if (meta?.callerId && meta.callerId !== socket.userId) {
+          io.to(`user:${meta.callerId}`).emit('call_rejected', rejectPayload);
+        }
 
         // Save "missed call" message so both parties see it in history
         const callType = meta?.callType || 'video';
@@ -243,11 +249,27 @@ const registerChatHandlers = (io) => {
         const meta = activeCalls.get(callId);
         activeCalls.delete(callId);
 
-        socket.to(conversationId).emit('call_ended', {
+        const endedPayload = {
           conversationId,
           callId,
           endedById: socket.userId,
-        });
+        };
+
+        // Emit to conversation room (cho user đang ở /chat)
+        socket.to(conversationId).emit('call_ended', endedPayload);
+
+        // Emit thêm vào personal room của bên kia (cho user không ở /chat,
+        // họ chỉ join user:${id}, không join conversationId)
+        try {
+          const conversation = await conversationModel.getConversationById(conversationId);
+          if (conversation) {
+            [conversation.userId, conversation.sellerId, meta?.callerId]
+              .filter((uid) => uid && uid !== socket.userId)
+              .forEach((uid) => io.to(`user:${uid}`).emit('call_ended', endedPayload));
+          }
+        } catch (lookupErr) {
+          console.error('[CALL] call_end recipient lookup failed:', lookupErr.message);
+        }
 
         // Calculate actual duration
         let callDuration = duration || 0;
@@ -478,7 +500,7 @@ const registerChatHandlers = (io) => {
       });
     });
 
-    socket.on('disconnect', () => {
+    socket.on('disconnect', async () => {
       const currentCount = onlineUserCounts.get(socket.userId) || 0;
       if (currentCount <= 1) {
         onlineUserCounts.delete(socket.userId);
@@ -487,9 +509,13 @@ const registerChatHandlers = (io) => {
         onlineUserCounts.set(socket.userId, currentCount - 1);
       }
 
-      // Clean up any group calls this user was in
-      activeGroupCalls.forEach(async (meta, callId) => {
-        if (!meta.participants.has(socket.userId)) return; // Map.has works same as Set.has
+      // Clean up any group calls this user was in.
+      // forEach không await async callback → trước đây save CALL message có thể
+      // chạy sau khi handler kết thúc, gây race. Dùng for-of + snapshot entries
+      // để vừa await tuần tự vừa tránh mutate trong khi iter.
+      const callEntries = Array.from(activeGroupCalls.entries());
+      for (const [callId, meta] of callEntries) {
+        if (!meta.participants.has(socket.userId)) continue;
 
         meta.participants.delete(socket.userId);
         io.to(`gcall:${callId}`).emit('group_call_participant_left', {
@@ -527,7 +553,7 @@ const registerChatHandlers = (io) => {
             console.error('[GCALL] failed to save call message on disconnect:', saveErr.message);
           }
         }
-      });
+      }
       console.log(`User disconnected: ${socket.userId}`);
     });
   });

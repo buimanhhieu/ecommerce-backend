@@ -85,6 +85,14 @@ public class AuthController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
     }
 
+    /** Internal service-to-service endpoint: look up a user's email by ID. */
+    @GetMapping("/internal/user-by-id/{id}")
+    public ResponseEntity<java.util.Map<String, String>> getUserById(@PathVariable String id) {
+        return userRepository.findById(id)
+                .map(u -> ResponseEntity.ok(java.util.Map.of("id", u.getId(), "email", u.getEmail())))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
+    }
+
     @PutMapping("/password")
     public ResponseEntity<String> changePassword(
             @RequestHeader(value = "Authorization") String token,

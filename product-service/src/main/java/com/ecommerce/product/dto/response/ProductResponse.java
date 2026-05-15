@@ -35,4 +35,8 @@ public class ProductResponse {
     private List<String> images;
     private String sellerId;
     private Map<String, Object> attributes;
+    private Integer weightG;
+    private Integer lengthCm;
+    private Integer widthCm;
+    private Integer heightCm;
 }

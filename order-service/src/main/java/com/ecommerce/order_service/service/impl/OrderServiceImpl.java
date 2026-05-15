@@ -38,6 +38,7 @@ public class OrderServiceImpl implements OrderService {
     private final OrderEventPublisher orderEventPublisher;
     private final RestTemplate restTemplate;
     private final VoucherService voucherService;
+    private final com.ecommerce.order_service.shipping.ShippingFeeCalculator shippingFeeCalculator;
 
     @Value("${services.product-url}")
     private String productServiceUrl;
@@ -69,11 +70,31 @@ public class OrderServiceImpl implements OrderService {
                 }
             }
         }
-        double totalPrice = Math.max(0.0, subtotal - discount);
+        // 2c. Tính phí ship server-side (group theo seller, gọi GHN)
+        double shippingFee = shippingFeeCalculator.calculate(
+                request.getItems(),
+                request.getToGhnDistrictId(),
+                request.getToGhnWardCode()
+        );
+
+        // 2d. Verify client-side fee — nếu lệch > 10% thì reject (chống tampering)
+        if (request.getClientShippingFee() != null && request.getClientShippingFee() > 0) {
+            double clientFee = request.getClientShippingFee();
+            double diff = Math.abs(shippingFee - clientFee);
+            double tolerance = Math.max(5000.0, shippingFee * 0.10);
+            if (diff > tolerance) {
+                log.warn("Shipping fee mismatch: client={}, server={}", clientFee, shippingFee);
+                throw new com.ecommerce.order_service.exception.CustomException(
+                        "Phí vận chuyển không khớp. Vui lòng tải lại trang.",
+                        org.springframework.http.HttpStatus.BAD_REQUEST);
+            }
+        }
+
+        double totalPrice = Math.max(0.0, subtotal - discount + shippingFee);
 
         // 3. Atomic DB write: order + items + outbox event (single transaction, NO HTTP)
         Order savedOrder = persistenceHandler.persist(request, userId, totalPrice, address, voucherId,
-                discount > 0 ? discount : null);
+                discount > 0 ? discount : null, shippingFee);
 
         // 3b. Increment voucher usage
         if (voucherId != null) {
@@ -367,6 +388,7 @@ public class OrderServiceImpl implements OrderService {
                 .totalPrice(order.getTotalPrice())
                 .voucherId(order.getVoucherId())
                 .discountAmount(order.getDiscountAmount())
+                .shippingFee(order.getShippingFee())
                 .status(order.getStatus())
                 .paymentMethod(order.getPaymentMethod())
                 .paymentStatus(order.getPaymentStatus())

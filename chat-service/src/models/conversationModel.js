@@ -24,6 +24,7 @@ const createConversation = async ({ userId, sellerId, productId }) => {
     sellerId,
     userId,
     productId: productId || null,
+    conversationType: "PRODUCT",
     lastMessage: "",
     lastMessageAt: now,
     unreadUser: 0,
@@ -93,28 +94,38 @@ const getConversationsBySeller = async (sellerId) => {
   );
 };
 
-const getConversationById = async (conversationId) => {
-  const result = await docClient.send(
-    new QueryCommand({
-      TableName: TABLE,
-      IndexName: "GSI1",
-      KeyConditionExpression: "GSI1PK = begins_with(GSI1PK, :prefix)",
-      FilterExpression: "conversationId = :convId",
-      ExpressionAttributeValues: {
-        ":prefix": "SELLER#",
-        ":convId": conversationId,
-      },
-      Limit: 1,
-    }),
-  );
+// In-memory LRU cache cho scan kết quả — giảm chi phí scan bảng khi nhiều flow
+// fallback cùng lúc tra cứu cùng conversationId (vd: recall/delete/sendMessage seller).
+// TTL ngắn để dữ liệu (unread, lastMessage...) không bị stale lâu.
+const CONV_CACHE_TTL_MS = 60_000; // 1 phút
+const CONV_CACHE_MAX = 200;
+const conversationCache = new Map(); // conversationId → { item, expireAt }
 
-  if (result.Items && result.Items.length > 0) {
-    return result.Items[0];
+const cacheGet = (conversationId) => {
+  const entry = conversationCache.get(conversationId);
+  if (!entry) return null;
+  if (Date.now() > entry.expireAt) {
+    conversationCache.delete(conversationId);
+    return null;
   }
-  return null;
+  // Move to end (LRU)
+  conversationCache.delete(conversationId);
+  conversationCache.set(conversationId, entry);
+  return entry.item;
+};
+
+const cacheSet = (conversationId, item) => {
+  if (conversationCache.size >= CONV_CACHE_MAX) {
+    const oldestKey = conversationCache.keys().next().value;
+    if (oldestKey) conversationCache.delete(oldestKey);
+  }
+  conversationCache.set(conversationId, { item, expireAt: Date.now() + CONV_CACHE_TTL_MS });
 };
 
 const scanConversationById = async (conversationId) => {
+  const cached = cacheGet(conversationId);
+  if (cached) return cached;
+
   let lastKey = undefined;
   do {
     const params = {
@@ -124,11 +135,19 @@ const scanConversationById = async (conversationId) => {
     };
     if (lastKey) params.ExclusiveStartKey = lastKey;
     const result = await docClient.send(new ScanCommand(params));
-    if (result.Items && result.Items.length > 0) return result.Items[0];
+    if (result.Items && result.Items.length > 0) {
+      cacheSet(conversationId, result.Items[0]);
+      return result.Items[0];
+    }
     lastKey = result.LastEvaluatedKey;
   } while (lastKey);
   return null;
 };
+
+// getConversationById: trước đây dùng KeyConditionExpression sai
+// ("GSI1PK = begins_with(GSI1PK, :prefix)") khiến DynamoDB throw → fall back
+// silent. Hợp nhất với scanConversationById để có cache + đúng kết quả.
+const getConversationById = scanConversationById;
 
 const updateLastMessage = async (conversation, message) => {
   const isFromUser = message.senderRole === "USER";
@@ -140,8 +159,8 @@ const updateLastMessage = async (conversation, message) => {
       UpdateExpression:
         "SET lastMessage = :msg, lastMessageAt = :ts, #ttl = :ttl" +
         (isFromUser
-          ? ", unreadSeller = unreadSeller + :one"
-          : ", unreadUser = unreadUser + :one"),
+          ? ", unreadSeller = if_not_exists(unreadSeller, :zero) + :one"
+          : ", unreadUser = if_not_exists(unreadUser, :zero) + :one"),
       ExpressionAttributeNames: {
         "#ttl": "ttl",
       },
@@ -150,7 +169,7 @@ const updateLastMessage = async (conversation, message) => {
         ":ts": Date.now(),
         ":ttl": getTTL(),
         ":one": 1,
-        ":emptyList": [],
+        ":zero": 0,
       },
     }),
   );
@@ -279,9 +298,9 @@ const updateDirectLastMessage = async (conversationId, senderId, recipientId, me
     docClient.send(new UpdateCommand({
       TableName: TABLE,
       Key: { PK: `USER#${recipientId}`, SK: `CONV#${conversationId}` },
-      UpdateExpression: "SET lastMessage = :msg, lastMessageAt = :ts, #ttl = :ttl, unreadUser = unreadUser + :one",
+      UpdateExpression: "SET lastMessage = :msg, lastMessageAt = :ts, #ttl = :ttl, unreadUser = if_not_exists(unreadUser, :zero) + :one",
       ExpressionAttributeNames: { "#ttl": "ttl" },
-      ExpressionAttributeValues: { ":msg": preview, ":ts": now, ":ttl": getTTL(), ":one": 1 },
+      ExpressionAttributeValues: { ":msg": preview, ":ts": now, ":ttl": getTTL(), ":one": 1, ":zero": 0 },
     })),
   ]);
 };
@@ -296,22 +315,39 @@ const resetDirectUnread = async (userId, conversationId) => {
   }));
 };
 
-/** Update friendshipStatus on both participants' records. */
-const updateFriendshipStatus = async (conversationId, userId1, userId2, status) => {
-  await Promise.all([
-    docClient.send(new UpdateCommand({
-      TableName: TABLE,
-      Key: { PK: `USER#${userId1}`, SK: `CONV#${conversationId}` },
-      UpdateExpression: "SET friendshipStatus = :s",
-      ExpressionAttributeValues: { ":s": status },
-    })),
-    docClient.send(new UpdateCommand({
-      TableName: TABLE,
-      Key: { PK: `USER#${userId2}`, SK: `CONV#${conversationId}` },
-      UpdateExpression: "SET friendshipStatus = :s",
-      ExpressionAttributeValues: { ":s": status },
-    })),
-  ]);
+/**
+ * Update friendshipStatus on both participants' records.
+ * Khi status = PENDING, lưu thêm `requestSentBy` (userId gửi lời mời) để phía
+ * nhận có thể accept; phía gửi không thể tự accept.
+ * Khi status khác (ACCEPTED/NONE), xoá `requestSentBy`.
+ *
+ * QUAN TRỌNG: dùng ConditionExpression `attribute_exists(PK)` để DynamoDB
+ * không tự tạo item rỗng khi record không tồn tại. Trước đây với PRODUCT conv
+ * chỉ có buyer's record, update bên seller tạo ra orphan stub không có
+ * userId/sellerId, khiến sendMessage sau đó không xác định được recipient.
+ */
+const updateFriendshipStatus = async (conversationId, userId1, userId2, status, requestSentBy = null) => {
+  const isPending = status === "PENDING" && !!requestSentBy;
+  const updateExpr = isPending
+    ? "SET friendshipStatus = :s, requestSentBy = :req"
+    : "SET friendshipStatus = :s REMOVE requestSentBy";
+  const exprValues = isPending
+    ? { ":s": status, ":req": requestSentBy }
+    : { ":s": status };
+
+  const updateOne = (userId) => docClient.send(new UpdateCommand({
+    TableName: TABLE,
+    Key: { PK: `USER#${userId}`, SK: `CONV#${conversationId}` },
+    UpdateExpression: updateExpr,
+    ConditionExpression: "attribute_exists(PK)",
+    ExpressionAttributeValues: exprValues,
+  })).catch((err) => {
+    // ConditionalCheckFailed = record không tồn tại (vd: PRODUCT conv chỉ có
+    // 1 record của buyer, seller không có) — bỏ qua, không tạo stub rỗng.
+    if (err?.name !== 'ConditionalCheckFailedException') throw err;
+  });
+
+  await Promise.all([updateOne(userId1), updateOne(userId2)]);
 };
 
 module.exports = {

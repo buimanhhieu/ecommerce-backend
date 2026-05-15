@@ -46,4 +46,16 @@ public class ProductCreateRequest {
     private Map<String, Object> attributes;
 
     private List<VariantPayload> variants;
+
+    @Min(value = 1, message = "Cân nặng phải > 0g")
+    private Integer weightG;
+
+    @Min(value = 1, message = "Chiều dài phải > 0cm")
+    private Integer lengthCm;
+
+    @Min(value = 1, message = "Chiều rộng phải > 0cm")
+    private Integer widthCm;
+
+    @Min(value = 1, message = "Chiều cao phải > 0cm")
+    private Integer heightCm;
 }

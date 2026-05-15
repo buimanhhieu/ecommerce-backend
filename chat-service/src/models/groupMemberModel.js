@@ -135,8 +135,8 @@ const clearMemberHistory = async (groupId, userId) => {
     new UpdateCommand({
       TableName: TABLE,
       Key: { PK: `GROUP#${groupId}`, SK: `MEMBER#${userId}` },
-      UpdateExpression: 'SET clearedAt = :ts',
-      ExpressionAttributeValues: { ':ts': Date.now() },
+      UpdateExpression: 'SET clearedAt = :ts, unreadCount = :zero',
+      ExpressionAttributeValues: { ':ts': Date.now(), ':zero': 0 },
     })
   );
 };

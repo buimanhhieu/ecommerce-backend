@@ -41,8 +41,9 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
         boolean isPublicUserSearch = path.equals("/api/users/sellers/search") && method.equals("GET");
         boolean isPublicShop = path.startsWith("/api/users/shops/") && method.equals("GET");
         boolean isPublicVoucherShop = path.startsWith("/api/orders/vouchers/shop/") && method.equals("GET");
+        boolean isPublicShipping = path.startsWith("/api/shipping/");
         boolean isPublic = isAuth || isPublicProduct || isWebsocket || isHealthCheck || isStripeWebhook
-                || isPublicUserSearch || isPublicShop || isPublicVoucherShop;
+                || isPublicUserSearch || isPublicShop || isPublicVoucherShop || isPublicShipping;
 
         String authHeader = request.getHeaders().getFirst("Authorization");
 

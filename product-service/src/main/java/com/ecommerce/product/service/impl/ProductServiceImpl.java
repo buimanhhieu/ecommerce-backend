@@ -84,6 +84,10 @@ public class ProductServiceImpl implements ProductService {
                 .discountPercent(0)
                 .verified(false)
                 .attributes(validatedAttributes)
+                .weightG(request.getWeightG() != null ? request.getWeightG() : 500)
+                .lengthCm(request.getLengthCm() != null ? request.getLengthCm() : 20)
+                .widthCm(request.getWidthCm() != null ? request.getWidthCm() : 15)
+                .heightCm(request.getHeightCm() != null ? request.getHeightCm() : 10)
                 .build();
 
         // 3. (DATABASE) Lưu Sản phẩm xuống đĩa cứng PostgreSQL
@@ -253,6 +257,10 @@ public class ProductServiceImpl implements ProductService {
                 .images(imageUrls)
                 .sellerId(product.getSellerId())
                 .attributes(product.getAttributes() != null ? product.getAttributes() : new HashMap<>())
+                .weightG(product.getWeightG())
+                .lengthCm(product.getLengthCm())
+                .widthCm(product.getWidthCm())
+                .heightCm(product.getHeightCm())
                 .build();
     }
 
@@ -282,6 +290,10 @@ public class ProductServiceImpl implements ProductService {
         if (request.getPrice() != null) product.setPrice(request.getPrice());
         if (request.getStock() != null) product.setStock(request.getStock());
         if (request.getStatus() != null) product.setStatus(request.getStatus());
+        if (request.getWeightG() != null) product.setWeightG(request.getWeightG());
+        if (request.getLengthCm() != null) product.setLengthCm(request.getLengthCm());
+        if (request.getWidthCm() != null) product.setWidthCm(request.getWidthCm());
+        if (request.getHeightCm() != null) product.setHeightCm(request.getHeightCm());
 
         // Nếu seller gửi attributes (kể cả map rỗng) hoặc đổi danh mục → validate & ghi đè
         boolean categoryChanged = request.getCategoryId() != null

@@ -21,6 +21,8 @@ public class OrderResponse {
 
     private Double discountAmount;
 
+    private Double shippingFee;
+
     private String status;
 
     private String paymentMethod;

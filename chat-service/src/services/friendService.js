@@ -2,7 +2,6 @@ const https = require('https');
 const http = require('http');
 const conversationModel = require('../models/conversationModel');
 const messageModel = require('../models/messageModel');
-const { publishNewMessage } = require('./notificationService');
 const { getIO } = require('../config/socket');
 
 const _rawUserServiceUrl = process.env.USER_SERVICE_URL || 'http://localhost:8082';
@@ -110,7 +109,9 @@ const sendFriendRequest = async (fromUserId, toUserId, senderRole) => {
     return { conversation, alreadySent: true };
   }
 
-  await conversationModel.updateFriendshipStatus(conversationId, fromUserId, toUserId, 'PENDING');
+  // Set PENDING + lưu ai là người gửi để phía nhận có thể accept đúng,
+  // tránh trường hợp sender tự accept request của chính mình.
+  await conversationModel.updateFriendshipStatus(conversationId, fromUserId, toUserId, 'PENDING', fromUserId);
 
   const message = await messageModel.createMessage({
     conversationId,
@@ -134,14 +135,6 @@ const sendFriendRequest = async (fromUserId, toUserId, senderRole) => {
     });
   } catch (_) {}
 
-  publishNewMessage({
-    toUserId,
-    fromUserId,
-    conversationId,
-    preview: 'Đã gửi lời mời kết bạn',
-    type: 'FRIEND_REQUEST',
-  });
-
   return { conversation, message };
 };
 
@@ -154,7 +147,19 @@ const acceptFriendRequest = async (userId, conversationId, senderRole) => {
   const userRecord = await conversationModel.getUserConversationRecord(userId, conversationId);
   if (!userRecord) throw new Error('Conversation not found');
 
-  const otherUserId = userRecord.sellerId; // the other participant
+  // Chỉ phía RECIPIENT mới được accept, không phải bên gửi request.
+  // Yêu cầu: friendshipStatus = PENDING và requestSentBy !== userId.
+  if (userRecord.friendshipStatus !== 'PENDING') {
+    throw new Error('Không có lời mời kết bạn đang chờ');
+  }
+  if (userRecord.requestSentBy && userRecord.requestSentBy === userId) {
+    throw new Error('Không thể tự chấp nhận lời mời do chính bạn gửi');
+  }
+
+  // Resolve participant kia: với DIRECT record, ta lưu cặp (userId, sellerId)
+  // theo góc nhìn của từng phía. otherUserId là phía còn lại trong cặp đó.
+  const otherUserId = userRecord.userId === userId ? userRecord.sellerId : userRecord.userId;
+  if (!otherUserId) throw new Error('Không xác định được người gửi lời mời');
 
   await conversationModel.updateFriendshipStatus(conversationId, userId, otherUserId, 'ACCEPTED');
 
@@ -179,14 +184,6 @@ const acceptFriendRequest = async (userId, conversationId, senderRole) => {
       timestamp: message.SK,
     });
   } catch (_) {}
-
-  publishNewMessage({
-    toUserId: otherUserId,
-    fromUserId: userId,
-    conversationId,
-    preview: 'Đã chấp nhận lời mời kết bạn',
-    type: 'FRIEND_ACCEPT',
-  });
 
   return { message };
 };

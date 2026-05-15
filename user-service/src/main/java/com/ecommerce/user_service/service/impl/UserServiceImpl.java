@@ -2,6 +2,7 @@ package com.ecommerce.user_service.service.impl;
 
 import com.ecommerce.user_service.dto.*;
 import com.ecommerce.user_service.entity.Address;
+import com.ecommerce.user_service.entity.SellerProfile;
 import com.ecommerce.user_service.entity.User;
 import com.ecommerce.user_service.entity.UserBankAccount;
 import com.ecommerce.user_service.entity.UserCreditCard;
@@ -9,6 +10,7 @@ import com.ecommerce.user_service.exception.ResourceNotFoundException;
 import com.ecommerce.user_service.repository.AddressRepository;
 import com.ecommerce.user_service.repository.UserBankAccountRepository;
 import com.ecommerce.user_service.repository.UserCreditCardRepository;
+import com.ecommerce.user_service.repository.SellerProfileRepository;
 import com.ecommerce.user_service.repository.UserRepository;
 import com.ecommerce.user_service.service.S3Service;
 import com.ecommerce.user_service.service.UserService;
@@ -33,6 +35,7 @@ public class UserServiceImpl implements UserService {
     private final AddressRepository addressRepository;
     private final UserBankAccountRepository bankAccountRepository;
     private final UserCreditCardRepository creditCardRepository;
+    private final SellerProfileRepository sellerProfileRepository;
     private final S3Service s3Service;
     private final com.ecommerce.user_service.service.SellerEmailService emailService;
 
@@ -114,6 +117,9 @@ public class UserServiceImpl implements UserService {
                 .ward(request.getWard())
                 .street(request.getStreet())
                 .isDefault(request.getIsDefault() != null ? request.getIsDefault() : false)
+                .ghnProvinceId(request.getGhnProvinceId())
+                .ghnDistrictId(request.getGhnDistrictId())
+                .ghnWardCode(request.getGhnWardCode())
                 .build();
 
         Address savedAddress = addressRepository.save(address);
@@ -147,6 +153,9 @@ public class UserServiceImpl implements UserService {
         if (request.getIsDefault() != null) {
             address.setIsDefault(request.getIsDefault());
         }
+        if (request.getGhnProvinceId() != null) address.setGhnProvinceId(request.getGhnProvinceId());
+        if (request.getGhnDistrictId() != null) address.setGhnDistrictId(request.getGhnDistrictId());
+        if (request.getGhnWardCode() != null) address.setGhnWardCode(request.getGhnWardCode());
 
         Address updatedAddress = addressRepository.save(address);
         return mapToAddressResponse(updatedAddress);
@@ -188,6 +197,60 @@ public class UserServiceImpl implements UserService {
                 .email(user.getEmail())
                 .role(user.getRole())
                 .createdAt(user.getCreatedAt())
+<<<<<<< HEAD
+=======
+                .build();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public WarehouseResponse getMyWarehouse(String sellerId) {
+        return sellerProfileRepository.findById(sellerId)
+                .map(this::mapWarehouse)
+                .orElseGet(() -> WarehouseResponse.builder()
+                        .sellerId(sellerId)
+                        .configured(false)
+                        .build());
+    }
+
+    @Override
+    @Transactional
+    public WarehouseResponse updateMyWarehouse(String sellerId, WarehouseRequest req) {
+        SellerProfile profile = sellerProfileRepository.findById(sellerId)
+                .orElseThrow(() -> new ResourceNotFoundException("Seller profile not found"));
+        profile.setWarehouseProvince(req.getWarehouseProvince());
+        profile.setWarehouseDistrict(req.getWarehouseDistrict());
+        profile.setWarehouseWard(req.getWarehouseWard());
+        profile.setWarehouseStreet(req.getWarehouseStreet());
+        profile.setWarehousePhone(req.getWarehousePhone());
+        profile.setWarehouseGhnProvinceId(req.getWarehouseGhnProvinceId());
+        profile.setWarehouseGhnDistrictId(req.getWarehouseGhnDistrictId());
+        profile.setWarehouseGhnWardCode(req.getWarehouseGhnWardCode());
+        return mapWarehouse(sellerProfileRepository.save(profile));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public WarehouseResponse getSellerWarehouse(String sellerId) {
+        return sellerProfileRepository.findById(sellerId)
+                .map(this::mapWarehouse)
+                .orElseThrow(() -> new ResourceNotFoundException("Seller warehouse not found"));
+    }
+
+    private WarehouseResponse mapWarehouse(SellerProfile p) {
+        boolean configured = p.getWarehouseGhnDistrictId() != null && p.getWarehouseGhnWardCode() != null;
+        return WarehouseResponse.builder()
+                .sellerId(p.getSellerId())
+                .warehouseProvince(p.getWarehouseProvince())
+                .warehouseDistrict(p.getWarehouseDistrict())
+                .warehouseWard(p.getWarehouseWard())
+                .warehouseStreet(p.getWarehouseStreet())
+                .warehousePhone(p.getWarehousePhone())
+                .warehouseGhnProvinceId(p.getWarehouseGhnProvinceId())
+                .warehouseGhnDistrictId(p.getWarehouseGhnDistrictId())
+                .warehouseGhnWardCode(p.getWarehouseGhnWardCode())
+                .configured(configured)
+>>>>>>> origin/main
                 .build();
     }
 
@@ -201,6 +264,9 @@ public class UserServiceImpl implements UserService {
                 .ward(address.getWard())
                 .street(address.getStreet())
                 .isDefault(address.getIsDefault())
+                .ghnProvinceId(address.getGhnProvinceId())
+                .ghnDistrictId(address.getGhnDistrictId())
+                .ghnWardCode(address.getGhnWardCode())
                 .build();
     }
 

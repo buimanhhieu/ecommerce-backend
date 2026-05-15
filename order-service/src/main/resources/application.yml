@@ -29,6 +29,12 @@ spring:
 services:
   cart-url: http://${CART_SERVICE_URL:cart-service:8084}
   product-url: http://${PRODUCT_SERVICE_URL:product-service:8083}
+  user-url: http://${USER_SERVICE_URL:user-service:8082}
+
+ghn:
+  base-url: ${GHN_BASE_URL:https://dev-online-gateway.ghn.vn}
+  token: ${GHN_TOKEN:c518-c4bb-11ea-be3a-f636b1deefb9}
+  shop-id: ${GHN_SHOP_ID:885}
 
 resilience4j:
   circuitbreaker:

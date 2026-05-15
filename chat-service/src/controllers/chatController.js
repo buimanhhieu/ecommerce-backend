@@ -116,8 +116,8 @@ const sendMessage = async (req, res) => {
         type: type || 'TEXT',
         timestamp: message.createdAt,
       });
-    } catch (_) {
-      // WebSocket not available (e.g. during tests) — REST response still succeeds
+    } catch (e) {
+      console.error('[CHAT] sendMessage emit error:', e?.message);
     }
 
     res.status(201).json({ success: true, data: message });

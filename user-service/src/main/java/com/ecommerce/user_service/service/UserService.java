@@ -43,4 +43,10 @@ public interface UserService {
     void deleteCreditCard(String userId, String creditCardId);
     
     void sendCreditCardOtp(String userId);
+
+    WarehouseResponse getMyWarehouse(String sellerId);
+
+    WarehouseResponse updateMyWarehouse(String sellerId, WarehouseRequest request);
+
+    WarehouseResponse getSellerWarehouse(String sellerId);
 }
