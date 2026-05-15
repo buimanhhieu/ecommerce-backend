@@ -122,4 +122,84 @@ public class UserController {
         userService.deleteAddress(userId, addressId);
         return ResponseEntity.noContent().build();
     }
+
+    @PostMapping("/bank-accounts/send-otp")
+    public ResponseEntity<Void> sendBankOtp(
+            Principal principal,
+            @RequestHeader(value = "X-User-Id", required = false) String headerUserId) {
+        String userId = resolveUserId(principal, headerUserId);
+        if (userId == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        userService.sendBankOtp(userId);
+        return ResponseEntity.ok().build();
+    }
+
+    @PostMapping("/bank-accounts")
+    public ResponseEntity<com.ecommerce.user_service.dto.BankAccountResponse> addBankAccount(
+            Principal principal,
+            @RequestHeader(value = "X-User-Id", required = false) String headerUserId,
+            @RequestBody com.ecommerce.user_service.dto.BankAccountRequest request) {
+        String userId = resolveUserId(principal, headerUserId);
+        if (userId == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        return ResponseEntity.ok(userService.addBankAccount(userId, request));
+    }
+
+    @GetMapping("/bank-accounts")
+    public ResponseEntity<List<com.ecommerce.user_service.dto.BankAccountResponse>> getBankAccounts(
+            Principal principal,
+            @RequestHeader(value = "X-User-Id", required = false) String headerUserId) {
+        String userId = resolveUserId(principal, headerUserId);
+        if (userId == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        return ResponseEntity.ok(userService.getBankAccounts(userId));
+    }
+
+    @DeleteMapping("/bank-accounts/{id}")
+    public ResponseEntity<Void> deleteBankAccount(
+            Principal principal,
+            @RequestHeader(value = "X-User-Id", required = false) String headerUserId,
+            @PathVariable("id") String bankAccountId) {
+        String userId = resolveUserId(principal, headerUserId);
+        if (userId == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        userService.deleteBankAccount(userId, bankAccountId);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/credit-cards/send-otp")
+    public ResponseEntity<Void> sendCreditCardOtp(
+            Principal principal,
+            @RequestHeader(value = "X-User-Id", required = false) String headerUserId) {
+        String userId = resolveUserId(principal, headerUserId);
+        if (userId == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        userService.sendCreditCardOtp(userId);
+        return ResponseEntity.ok().build();
+    }
+
+    @PostMapping("/credit-cards")
+    public ResponseEntity<com.ecommerce.user_service.dto.CreditCardResponse> addCreditCard(
+            Principal principal,
+            @RequestHeader(value = "X-User-Id", required = false) String headerUserId,
+            @RequestBody com.ecommerce.user_service.dto.CreditCardRequest request) {
+        String userId = resolveUserId(principal, headerUserId);
+        if (userId == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        return ResponseEntity.ok(userService.addCreditCard(userId, request));
+    }
+
+    @GetMapping("/credit-cards")
+    public ResponseEntity<List<com.ecommerce.user_service.dto.CreditCardResponse>> getCreditCards(
+            Principal principal,
+            @RequestHeader(value = "X-User-Id", required = false) String headerUserId) {
+        String userId = resolveUserId(principal, headerUserId);
+        if (userId == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        return ResponseEntity.ok(userService.getCreditCards(userId));
+    }
+
+    @DeleteMapping("/credit-cards/{id}")
+    public ResponseEntity<Void> deleteCreditCard(
+            Principal principal,
+            @RequestHeader(value = "X-User-Id", required = false) String headerUserId,
+            @PathVariable("id") String creditCardId) {
+        String userId = resolveUserId(principal, headerUserId);
+        if (userId == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        userService.deleteCreditCard(userId, creditCardId);
+        return ResponseEntity.noContent().build();
+    }
 }

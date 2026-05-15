@@ -1,9 +1,6 @@
 package com.ecommerce.user_service.service;
 
-import com.ecommerce.user_service.dto.AddressRequest;
-import com.ecommerce.user_service.dto.AddressResponse;
-import com.ecommerce.user_service.dto.UserProfileRequest;
-import com.ecommerce.user_service.dto.UserResponse;
+import com.ecommerce.user_service.dto.*;
 import org.springframework.data.domain.Page;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -30,4 +27,20 @@ public interface UserService {
     void deleteAddress(String userId, String addressId);
 
     Page<UserResponse> searchSellers(String keyword, int page, int size);
+
+    void sendBankOtp(String userId);
+
+    BankAccountResponse addBankAccount(String userId, BankAccountRequest request);
+
+    List<BankAccountResponse> getBankAccounts(String userId);
+
+    void deleteBankAccount(String userId, String bankAccountId);
+
+    CreditCardResponse addCreditCard(String userId, CreditCardRequest request);
+
+    List<CreditCardResponse> getCreditCards(String userId);
+
+    void deleteCreditCard(String userId, String creditCardId);
+    
+    void sendCreditCardOtp(String userId);
 }
