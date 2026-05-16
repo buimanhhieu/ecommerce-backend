@@ -197,8 +197,6 @@ public class UserServiceImpl implements UserService {
                 .email(user.getEmail())
                 .role(user.getRole())
                 .createdAt(user.getCreatedAt())
-<<<<<<< HEAD
-=======
                 .build();
     }
 
@@ -250,7 +248,6 @@ public class UserServiceImpl implements UserService {
                 .warehouseGhnDistrictId(p.getWarehouseGhnDistrictId())
                 .warehouseGhnWardCode(p.getWarehouseGhnWardCode())
                 .configured(configured)
->>>>>>> origin/main
                 .build();
     }
 
