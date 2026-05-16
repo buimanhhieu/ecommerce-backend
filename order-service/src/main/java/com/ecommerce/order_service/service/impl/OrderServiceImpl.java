@@ -48,8 +48,8 @@ public class OrderServiceImpl implements OrderService {
         // 1. Validate stock — HTTP call outside any DB transaction (Circuit Breaker)
         orderValidator.validateStock(request);
 
-        // 2. Pure calculations — no I/O
-        double subtotal = orderCalculator.calculateTotal(request.getItems());
+        // 2. Pure calculations — no I/O (chỉ tính subtotal items, fee/discount cộng sau)
+        double subtotal = orderCalculator.calculateTotal(request.getItems(), 0.0, 0.0);
         ShippingAddress address = orderCalculator.buildAddress(request.getShippingAddress());
 
         // 2b. Apply voucher if any
@@ -143,7 +143,11 @@ public class OrderServiceImpl implements OrderService {
             order.setShippingAddress(orderCalculator.buildAddress(request.getShippingAddress()));
         }
         if (request.getItems() != null && !request.getItems().isEmpty()) {
-            order.setTotalPrice(orderCalculator.calculateTotal(request.getItems()));
+            order.setTotalPrice(orderCalculator.calculateTotal(
+                    request.getItems(),
+                    order.getShippingFee(),
+                    order.getDiscountAmount()
+            ));
         }
 
         return mapToResponse(repository.save(order));
