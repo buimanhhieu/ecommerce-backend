@@ -362,6 +362,7 @@ public class OrderServiceImpl implements OrderService {
                         .quantity(item.getQuantity())
                         .price(item.getPrice())
                         .variantId(item.getVariantId())
+                        .sellerId(item.getSellerId())
                         .subtotal(item.getSubtotal())
                         .build())
                 .toList()

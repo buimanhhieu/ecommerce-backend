@@ -32,12 +32,12 @@ class OrderPersistenceHandler {
         Order order = orderRepository.save(Order.builder()
                 .userId(userId)
                 .totalPrice(totalPrice)
+                .shippingFee(shippingFee)
                 .status("PENDING")
                 .paymentMethod(paymentMethod)
                 .paymentStatus(paymentStatus)
                 .voucherId(voucherId)
                 .discountAmount(discountAmount)
-                .shippingFee(shippingFee)
                 .shippingAddress(address)
                 .build());
 

@@ -1,16 +1,15 @@
 package com.ecommerce.user_service.service.impl;
 
-import com.ecommerce.user_service.dto.AddressRequest;
-import com.ecommerce.user_service.dto.AddressResponse;
-import com.ecommerce.user_service.dto.UserProfileRequest;
-import com.ecommerce.user_service.dto.UserResponse;
-import com.ecommerce.user_service.dto.WarehouseRequest;
-import com.ecommerce.user_service.dto.WarehouseResponse;
+import com.ecommerce.user_service.dto.*;
 import com.ecommerce.user_service.entity.Address;
 import com.ecommerce.user_service.entity.SellerProfile;
 import com.ecommerce.user_service.entity.User;
+import com.ecommerce.user_service.entity.UserBankAccount;
+import com.ecommerce.user_service.entity.UserCreditCard;
 import com.ecommerce.user_service.exception.ResourceNotFoundException;
 import com.ecommerce.user_service.repository.AddressRepository;
+import com.ecommerce.user_service.repository.UserBankAccountRepository;
+import com.ecommerce.user_service.repository.UserCreditCardRepository;
 import com.ecommerce.user_service.repository.SellerProfileRepository;
 import com.ecommerce.user_service.repository.UserRepository;
 import com.ecommerce.user_service.service.S3Service;
@@ -34,8 +33,14 @@ public class UserServiceImpl implements UserService {
 
     private final UserRepository userRepository;
     private final AddressRepository addressRepository;
+    private final UserBankAccountRepository bankAccountRepository;
+    private final UserCreditCardRepository creditCardRepository;
     private final SellerProfileRepository sellerProfileRepository;
     private final S3Service s3Service;
+    private final com.ecommerce.user_service.service.SellerEmailService emailService;
+
+    private final java.util.Map<String, String> bankOtpMap = new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.Map<String, Long> bankOtpExpiryMap = new java.util.concurrent.ConcurrentHashMap<>();
 
     @Override
     @Transactional
@@ -259,6 +264,148 @@ public class UserServiceImpl implements UserService {
                 .ghnProvinceId(address.getGhnProvinceId())
                 .ghnDistrictId(address.getGhnDistrictId())
                 .ghnWardCode(address.getGhnWardCode())
+                .build();
+    }
+
+    @Override
+    public void sendBankOtp(String userId) {
+        User user = userRepository.findByUserId(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found: " + userId));
+        if (user.getEmail() == null || user.getEmail().isBlank()) {
+            throw new RuntimeException("User email not configured");
+        }
+        String otp = String.format("%06d", new java.security.SecureRandom().nextInt(1000000));
+        bankOtpMap.put(userId, otp);
+        bankOtpExpiryMap.put(userId, System.currentTimeMillis() + 5 * 60 * 1000); // 5 mins
+        emailService.sendBankOtpEmail(user.getEmail(), otp);
+    }
+
+    @Override
+    @Transactional
+    public BankAccountResponse addBankAccount(String userId, BankAccountRequest request) {
+        String expectedOtp = bankOtpMap.get(userId);
+        Long expiry = bankOtpExpiryMap.get(userId);
+        
+        if (expectedOtp == null || expiry == null || System.currentTimeMillis() > expiry) {
+            throw new RuntimeException("OTP_EXPIRED");
+        }
+        if (!expectedOtp.equals(request.getOtp())) {
+            throw new RuntimeException("INVALID_OTP");
+        }
+        
+        bankOtpMap.remove(userId);
+        bankOtpExpiryMap.remove(userId);
+
+        UserBankAccount account = UserBankAccount.builder()
+                .userId(userId)
+                .bankName(request.getBankName())
+                .accountNumber(request.getAccountNumber())
+                .accountHolderName(request.getAccountHolderName())
+                .branchName(request.getBranchName())
+                .isDefault(request.isDefault())
+                .build();
+        UserBankAccount saved = bankAccountRepository.save(account);
+        return mapToBankAccountResponse(saved);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<BankAccountResponse> getBankAccounts(String userId) {
+        return bankAccountRepository.findByUserId(userId).stream()
+                .map(this::mapToBankAccountResponse)
+                .collect(Collectors.toList());
+    }
+
+    @Override
+    @Transactional
+    public void deleteBankAccount(String userId, String bankAccountId) {
+        UserBankAccount account = bankAccountRepository.findById(bankAccountId)
+                .filter(a -> a.getUserId().equals(userId))
+                .orElseThrow(() -> new ResourceNotFoundException("Bank account not found or does not belong to user"));
+        bankAccountRepository.delete(account);
+    }
+
+    @Override
+    public void sendCreditCardOtp(String userId) {
+        User user = userRepository.findByUserId(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found: " + userId));
+        if (user.getEmail() == null || user.getEmail().isBlank()) {
+            throw new RuntimeException("User email not configured");
+        }
+        String otp = String.format("%06d", new java.security.SecureRandom().nextInt(1000000));
+        bankOtpMap.put(userId + "_cc", otp);
+        bankOtpExpiryMap.put(userId + "_cc", System.currentTimeMillis() + 5 * 60 * 1000); // 5 mins
+        emailService.sendCreditCardOtpEmail(user.getEmail(), otp);
+    }
+
+    @Override
+    @Transactional
+    public CreditCardResponse addCreditCard(String userId, CreditCardRequest request) {
+        String expectedOtp = bankOtpMap.get(userId + "_cc");
+        Long expiry = bankOtpExpiryMap.get(userId + "_cc");
+        
+        if (expectedOtp == null || expiry == null || System.currentTimeMillis() > expiry) {
+            throw new RuntimeException("OTP_EXPIRED");
+        }
+        if (!expectedOtp.equals(request.getOtp())) {
+            throw new RuntimeException("INVALID_OTP");
+        }
+        
+        bankOtpMap.remove(userId + "_cc");
+        bankOtpExpiryMap.remove(userId + "_cc");
+
+        UserCreditCard card = UserCreditCard.builder()
+                .userId(userId)
+                .cardBrand(request.getCardBrand())
+                .last4Digits(request.getLast4Digits())
+                .expiryDate(request.getExpiryDate())
+                .cardHolderName(request.getCardHolderName())
+                .isDefault(request.isDefault())
+                .build();
+        UserCreditCard saved = creditCardRepository.save(card);
+        return mapToCreditCardResponse(saved);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<CreditCardResponse> getCreditCards(String userId) {
+        return creditCardRepository.findByUserId(userId).stream()
+                .map(this::mapToCreditCardResponse)
+                .collect(Collectors.toList());
+    }
+
+    @Override
+    @Transactional
+    public void deleteCreditCard(String userId, String creditCardId) {
+        UserCreditCard card = creditCardRepository.findById(creditCardId)
+                .filter(c -> c.getUserId().equals(userId))
+                .orElseThrow(() -> new ResourceNotFoundException("Credit card not found or does not belong to user"));
+        creditCardRepository.delete(card);
+    }
+
+    private BankAccountResponse mapToBankAccountResponse(UserBankAccount account) {
+        return BankAccountResponse.builder()
+                .id(account.getId())
+                .bankName(account.getBankName())
+                .accountNumber(account.getAccountNumber())
+                .accountHolderName(account.getAccountHolderName())
+                .branchName(account.getBranchName())
+                .isDefault(account.isDefault())
+                .createdAt(account.getCreatedAt())
+                .updatedAt(account.getUpdatedAt())
+                .build();
+    }
+
+    private CreditCardResponse mapToCreditCardResponse(UserCreditCard card) {
+        return CreditCardResponse.builder()
+                .id(card.getId())
+                .cardBrand(card.getCardBrand())
+                .last4Digits(card.getLast4Digits())
+                .expiryDate(card.getExpiryDate())
+                .cardHolderName(card.getCardHolderName())
+                .isDefault(card.isDefault())
+                .createdAt(card.getCreatedAt())
+                .updatedAt(card.getUpdatedAt())
                 .build();
     }
 }

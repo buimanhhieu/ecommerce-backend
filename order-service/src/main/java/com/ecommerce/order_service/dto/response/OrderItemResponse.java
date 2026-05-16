@@ -23,5 +23,7 @@ public class OrderItemResponse {
 
     private String variantId;
 
+    private String sellerId;
+
     private Double subtotal;
 }

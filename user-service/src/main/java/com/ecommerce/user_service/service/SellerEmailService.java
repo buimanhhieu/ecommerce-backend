@@ -45,4 +45,36 @@ public class SellerEmailService {
             log.error("[EMAIL] Failed to send seller rejected email to {}: {}", toEmail, e.getMessage());
         }
     }
+
+    public void sendBankOtpEmail(String toEmail, String otp) {
+        try {
+            SimpleMailMessage msg = new SimpleMailMessage();
+            msg.setTo(toEmail);
+            msg.setSubject("ZORA - OTP Xác Nhận Thêm Tài Khoản Ngân Hàng");
+            msg.setText("Xin chào,\n\n"
+                    + "Mã OTP để xác nhận thêm tài khoản ngân hàng của bạn là: " + otp + "\n\n"
+                    + "Mã này có hiệu lực trong 5 phút. Vui lòng không chia sẻ mã này cho bất kỳ ai.\n\n"
+                    + "Trân trọng,\nZORA Team");
+            mailSender.send(msg);
+            log.info("[EMAIL] Sent bank OTP email to {}", toEmail);
+        } catch (Exception e) {
+            log.error("[EMAIL] Failed to send bank OTP email to {}: {}", toEmail, e.getMessage());
+        }
+    }
+
+    public void sendCreditCardOtpEmail(String toEmail, String otp) {
+        try {
+            SimpleMailMessage msg = new SimpleMailMessage();
+            msg.setTo(toEmail);
+            msg.setSubject("ZORA - OTP Xác Nhận Thêm Thẻ Tín Dụng/Ghi Nợ");
+            msg.setText("Xin chào,\n\n"
+                    + "Mã OTP để xác nhận thêm thẻ tín dụng/ghi nợ của bạn là: " + otp + "\n\n"
+                    + "Mã này có hiệu lực trong 5 phút. Vui lòng không chia sẻ mã này cho bất kỳ ai.\n\n"
+                    + "Trân trọng,\nZORA Team");
+            mailSender.send(msg);
+            log.info("[EMAIL] Sent credit card OTP email to {}", toEmail);
+        } catch (Exception e) {
+            log.error("[EMAIL] Failed to send credit card OTP email to {}: {}", toEmail, e.getMessage());
+        }
+    }
 }
