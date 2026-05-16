@@ -3,6 +3,7 @@ package com.ecommerce.notification_service.kafka.consumer;
 import com.ecommerce.notification_service.client.UserClient;
 import com.ecommerce.notification_service.dto.request.NotificationRequest;
 import com.ecommerce.notification_service.entity.NotificationType;
+import com.ecommerce.notification_service.kafka.event.AdCampaignDecidedEvent;
 import com.ecommerce.notification_service.kafka.event.OrderCreatedEvent;
 import com.ecommerce.notification_service.kafka.event.OrderShippedEvent;
 import com.ecommerce.notification_service.kafka.event.OrderStatusChangedEvent;
@@ -186,6 +187,41 @@ public class NotificationListener {
                                 : "Đơn đăng ký shop \"" + event.getShopName() + "\" bị từ chối. Lý do: "
                                         + (event.getReason() != null ? event.getReason() : "Không đáp ứng yêu cầu"))
                         .build()
+        );
+    }
+
+    @KafkaListener(topics = "ad_campaign_decided", groupId = "notification-group")
+    public void onAdCampaignDecided(AdCampaignDecidedEvent event) {
+        log.info("[KAFKA] AdCampaign {} → {}", event.getCampaignId(), event.getStatus());
+        boolean approved = "APPROVED".equals(event.getStatus());
+
+        String title = approved
+                ? "Chiến dịch quảng cáo đã được duyệt!"
+                : "Chiến dịch quảng cáo bị từ chối";
+        String msg = approved
+                ? "Banner \"" + event.getTitle() + "\" của bạn đã được duyệt và đang hiển thị trên trang chủ."
+                : "Banner \"" + event.getTitle() + "\" bị từ chối."
+                        + (event.getReason() != null ? " Lý do: " + event.getReason() : "");
+
+        notificationService.createAndSaveNotification(
+                NotificationRequest.builder()
+                        .userId(event.getSellerId())
+                        .type(approved ? NotificationType.AD_CAMPAIGN_APPROVED : NotificationType.AD_CAMPAIGN_REJECTED)
+                        .title(title)
+                        .message(msg)
+                        .build()
+        );
+
+        sendStatusEmail(event.getSellerId(), event.getCampaignId(),
+                approved
+                        ? "ZORA — Chiến dịch quảng cáo đã được duyệt"
+                        : "ZORA — Chiến dịch quảng cáo bị từ chối",
+                approved
+                        ? "Chiến dịch banner \"" + event.getTitle() + "\" của bạn đã được duyệt. "
+                                + "Banner sẽ hiển thị trên trang chủ ZORA trong khoảng thời gian đã đăng ký."
+                        : "Chiến dịch banner \"" + event.getTitle() + "\" của bạn không được duyệt."
+                                + (event.getReason() != null ? "\nLý do: " + event.getReason() : "")
+                                + "\n\nBạn có thể chỉnh sửa nội dung và gửi lại chiến dịch khác."
         );
     }
 

@@ -72,6 +72,28 @@ public class RoleAuthorizationFilter implements GlobalFilter, Ordered {
             }
         }
 
+        // Ad campaigns: SELLER tạo/quản lý của mình, ADMIN duyệt
+        if (path.startsWith("/api/ads/campaigns")) {
+            // /api/ads/campaigns/active là public — không check role
+            if (path.equals("/api/ads/campaigns/active")) {
+                return chain.filter(exchange);
+            }
+            boolean adminOnly = path.matches("/api/ads/campaigns/[^/]+/(approve|reject)")
+                    || (path.equals("/api/ads/campaigns") && method.equals("GET"));
+            if (adminOnly) {
+                if (!"ADMIN".equals(role)) {
+                    logger.warn("User role {} forbidden from {} {}", role, method, path);
+                    throw new RuntimeException("FORBIDDEN");
+                }
+            } else {
+                // POST tạo, GET /mine, DELETE /{id}, POST /upload-banner → SELLER hoặc ADMIN
+                if (role == null || (!role.equals("SELLER") && !role.equals("ADMIN"))) {
+                    logger.warn("User role {} forbidden from {} {}", role, method, path);
+                    throw new RuntimeException("FORBIDDEN");
+                }
+            }
+        }
+
         return chain.filter(exchange);
     }
 
