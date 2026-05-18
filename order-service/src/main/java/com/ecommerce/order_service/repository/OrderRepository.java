@@ -17,11 +17,12 @@ public interface OrderRepository extends JpaRepository<Order, String> {
     // Paginated — subquery avoids Hibernate in-memory pagination warning on JOIN FETCH
     @Query("SELECT o FROM Order o WHERE o.id IN " +
            "(SELECT DISTINCT o2.id FROM Order o2 JOIN o2.items i WHERE i.sellerId = :sellerId) " +
+           "AND (o.paymentMethod = 'COD' OR o.paymentStatus = 'PAID') " +
            "ORDER BY o.createdAt DESC")
     Page<Order> findBySellerIdPaged(@Param("sellerId") String sellerId, Pageable pageable);
 
     // Kept for backward compat (used by sellerStatsAggregate fallback)
-    @Query("SELECT DISTINCT o FROM Order o JOIN o.items i WHERE i.sellerId = :sellerId ORDER BY o.createdAt DESC")
+    @Query("SELECT DISTINCT o FROM Order o JOIN o.items i WHERE i.sellerId = :sellerId AND (o.paymentMethod = 'COD' OR o.paymentStatus = 'PAID') ORDER BY o.createdAt DESC")
     List<Order> findBySellerId(@Param("sellerId") String sellerId);
 
     // SQL aggregation for getSellerStats — avoids loading all orders into heap
@@ -33,11 +34,12 @@ public interface OrderRepository extends JpaRepository<Order, String> {
         FROM orders o
         JOIN order_items oi ON o.id = oi.order_id
         WHERE oi.seller_id = :sellerId
+          AND (o.payment_method = 'COD' OR o.payment_status = 'PAID')
         """, nativeQuery = true)
     Object sellerStatsAggregate(@Param("sellerId") String sellerId,
                                    @Param("startOfDay") LocalDateTime startOfDay);
 
-    @Query("SELECT DISTINCT o FROM Order o JOIN o.items i WHERE i.sellerId = :sellerId AND o.createdAt >= :since")
+    @Query("SELECT DISTINCT o FROM Order o JOIN o.items i WHERE i.sellerId = :sellerId AND o.createdAt >= :since AND (o.paymentMethod = 'COD' OR o.paymentStatus = 'PAID')")
     List<Order> findBySellerIdSince(@Param("sellerId") String sellerId, @Param("since") LocalDateTime since);
 
     // Revenue by day: returns [date_label, revenue, order_count]
@@ -50,6 +52,7 @@ public interface OrderRepository extends JpaRepository<Order, String> {
         WHERE oi.seller_id = :sellerId
           AND o.created_at >= :since
           AND o.status NOT IN ('CANCELLED')
+          AND (o.payment_method = 'COD' OR o.payment_status = 'PAID')
         GROUP BY TO_CHAR(o.created_at, 'DD/MM'), DATE(o.created_at)
         ORDER BY DATE(o.created_at)
         """, nativeQuery = true)
@@ -64,6 +67,7 @@ public interface OrderRepository extends JpaRepository<Order, String> {
         JOIN order_items oi ON o.id = oi.order_id
         WHERE oi.seller_id = :sellerId
           AND o.status NOT IN ('CANCELLED')
+          AND (o.payment_method = 'COD' OR o.payment_status = 'PAID')
         GROUP BY TO_CHAR(o.created_at, 'MM/YYYY'), DATE_TRUNC('month', o.created_at)
         ORDER BY DATE_TRUNC('month', o.created_at)
         """, nativeQuery = true)
@@ -98,6 +102,7 @@ public interface OrderRepository extends JpaRepository<Order, String> {
         JOIN orders o ON o.id = oi.order_id
         WHERE oi.seller_id = :sellerId
           AND o.status NOT IN ('CANCELLED')
+          AND (o.payment_method = 'COD' OR o.payment_status = 'PAID')
         GROUP BY oi.product_id
         ORDER BY total_revenue DESC
         LIMIT :limit

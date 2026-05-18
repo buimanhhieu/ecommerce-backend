@@ -43,6 +43,9 @@ public class OrderServiceImpl implements OrderService {
     @Value("${services.product-url}")
     private String productServiceUrl;
 
+    @Value("${services.user-url}")
+    private String userServiceUrl;
+
     @Override
     public OrderResponse create(OrderRequest request, String userId) {
         // 1. Validate stock — HTTP call outside any DB transaction (Circuit Breaker)
@@ -279,6 +282,24 @@ public class OrderServiceImpl implements OrderService {
 
         OrderResponse response = mapToResponse(repository.save(order));
         orderEventPublisher.scheduleOrderStatusChanged(order.getId(), order.getUserId(), order.getStatus());
+        // Kích hoạt giải phóng tiền (Phase 6)
+        if ("PAID".equals(order.getPaymentStatus())) {
+            try {
+                String releaseUrl = userServiceUrl + "/api/v1/internal/wallets/escrow/release";
+                String sellerId = order.getItems().isEmpty() ? "UNKNOWN_SELLER" : order.getItems().get(0).getSellerId();
+                double amount = order.getTotalPrice() - (order.getDiscountAmount() != null ? order.getDiscountAmount() : 0);
+                double sellerAmount = amount * 0.95; // 95%
+                Map<String, Object> request = java.util.Map.of(
+                        "orderId", order.getId(),
+                        "sellerId", sellerId,
+                        "amount", sellerAmount
+                );
+                restTemplate.postForEntity(releaseUrl, request, Void.class);
+            } catch (Exception e) {
+                log.error("Failed to release escrow for order {}", order.getId(), e);
+            }
+        }
+
         return response;
     }
 
