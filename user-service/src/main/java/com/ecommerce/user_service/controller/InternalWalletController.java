@@ -1,5 +1,7 @@
 package com.ecommerce.user_service.controller;
 
+import com.ecommerce.user_service.entity.User;
+import com.ecommerce.user_service.repository.UserRepository;
 import com.ecommerce.user_service.service.WalletService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -14,6 +16,7 @@ import java.util.Map;
 public class InternalWalletController {
 
     private final WalletService walletService;
+    private final UserRepository userRepository;
 
     @PostMapping("/settlement")
     public ResponseEntity<Void> processSettlement(@RequestBody Map<String, Object> request) {
@@ -27,14 +30,19 @@ public class InternalWalletController {
 
         log.info("Starting settlement for Order: {}. Admin Fee: {}, Seller Escrow: {}", orderId, commissionFee, sellerAmount);
 
-        // 1. Tạo ví Admin nếu chưa có (Dùng ID "ADMIN" làm mặc định)
-        walletService.createWalletIfNotExists("ADMIN", "ADMIN");
-        // 2. Cộng ngay phí hoa hồng vào Ví Khả Dụng của Admin
-        walletService.addAvailableBalance("ADMIN", commissionFee, "Phí hoa hồng từ đơn hàng " + orderId, orderId);
+        // 1. Tìm tài khoản Admin thật trong hệ thống
+        String adminId = userRepository.findFirstByRole("ADMIN")
+                .map(User::getUserId)
+                .orElse("ADMIN");
 
-        // 3. Tạo ví Seller nếu chưa có
+        // 2. Tạo ví Admin nếu chưa có
+        walletService.createWalletIfNotExists(adminId, "ADMIN");
+        // 3. Cộng ngay phí hoa hồng vào Ví Khả Dụng của Admin thật
+        walletService.addAvailableBalance(adminId, commissionFee, "Phí hoa hồng từ đơn hàng " + orderId, orderId);
+
+        // 4. Tạo ví Seller nếu chưa có
         walletService.createWalletIfNotExists(sellerId, "SELLER");
-        // 4. Cộng tiền vào Ví Tạm Giữ (Escrow) của Seller
+        // 5. Cộng tiền vào Ví Tạm Giữ (Escrow) của Seller
         walletService.addEscrowBalance(sellerId, sellerAmount, "Tiền bán hàng chờ giao từ đơn " + orderId, orderId);
 
         return ResponseEntity.ok().build();

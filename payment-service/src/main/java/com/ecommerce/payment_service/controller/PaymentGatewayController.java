@@ -23,6 +23,7 @@ public class PaymentGatewayController {
     private final PaymentStrategyFactory strategyFactory;
     private final RestTemplate restTemplate;
     private final ObjectMapper objectMapper;
+    private final vn.payos.PayOS payOS;
     
     @Value("${services.order-url}")
     private String orderServiceUrl;
@@ -95,9 +96,43 @@ public class PaymentGatewayController {
         }
     }
     
+    @PostMapping("/payos-confirm")
+    public ResponseEntity<Void> confirmPayOSPayment(@RequestBody Map<String, Object> data) {
+        try {
+            log.info("Received PayOS manual confirmation: {}", data);
+            String orderId = (String) data.get("orderId");
+            
+            // Cập nhật trạng thái PAID sang Order Service
+            String updateUrl = orderServiceUrl + "/api/v1/internal/orders/" + orderId + "/payment-success";
+            
+            Map<String, Object> callbackData = new java.util.HashMap<>();
+            callbackData.put("provider", "PAYOS");
+            callbackData.put("providerTransactionId", "MOCK_PAYOS_" + System.currentTimeMillis());
+            callbackData.put("rawResponse", "Manual confirmation via frontend redirect");
+            
+            restTemplate.postForEntity(updateUrl, callbackData, Void.class);
+            return ResponseEntity.ok().build();
+        } catch (Exception e) {
+            log.error("Manual PayOS confirmation failed", e);
+            return ResponseEntity.badRequest().build();
+        }
+    }
+    
     @PostMapping("/webhook/payos")
-    public ResponseEntity<Void> handlePayOSWebhook(@RequestBody String payload, @RequestHeader("x-api-key") String signature) {
-        // Todo: Triển khai PayOS sau
-        return ResponseEntity.noContent().build();
+    public ResponseEntity<Void> handlePayOSWebhook(@RequestBody Object body) {
+        try {
+            log.info("Received PayOS Webhook: {}", body);
+            vn.payos.model.webhooks.WebhookData verifiedData = payOS.webhooks().verify(body);
+            log.info("Verified PayOS Webhook: {}", verifiedData);
+            
+            if ("00".equals(verifiedData.getCode())) {
+                // Thành công
+                log.info("PayOS Webhook payment successful: {}", verifiedData.getOrderCode());
+            }
+            return ResponseEntity.noContent().build();
+        } catch (Exception e) {
+            log.error("PayOS Webhook failed", e);
+            return ResponseEntity.badRequest().build();
+        }
     }
 }

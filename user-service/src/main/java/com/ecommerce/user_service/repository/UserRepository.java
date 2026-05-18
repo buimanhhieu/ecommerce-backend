@@ -19,6 +19,8 @@ public interface UserRepository extends JpaRepository<User, String> {
 
     long countByRole(String role);
 
+    Optional<User> findFirstByRole(String role);
+
     long countByCreatedAtAfter(java.time.LocalDateTime since);
 
     @Query("SELECT u FROM User u WHERE " +
