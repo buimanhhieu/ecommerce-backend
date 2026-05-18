@@ -9,8 +9,10 @@ import com.ecommerce.user_service.repository.WithdrawalRequestRepository;
 import com.ecommerce.user_service.service.WalletService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import java.util.List;
 
 @Service
 @RequiredArgsConstructor
@@ -108,15 +110,47 @@ public class WalletServiceImpl implements WalletService {
 
         if (isApproved) {
             request.setStatus("APPROVED");
-            createTransaction(wallet.getId(), 0.0, "WITHDRAWAL_APPROVED", "Duyệt thành công lệnh rút tiền", null);
+            createTransaction(wallet.getId(), 0.0, "WITHDRAWAL_APPROVED", "Duyệt thành công lệnh rút tiền " + request.getAmount(), null);
         } else {
             request.setStatus("REJECTED");
             // Hoàn lại tiền vào availableBalance vì bị từ chối
             wallet.setAvailableBalance(wallet.getAvailableBalance() + request.getAmount());
             walletRepository.save(wallet);
-            createTransaction(wallet.getId(), request.getAmount(), "WITHDRAWAL_REJECTED", "Hoàn lại tiền do lệnh rút bị từ chối", null);
+            createTransaction(wallet.getId(), request.getAmount(), "WITHDRAWAL_REJECTED", "Hoàn lại tiền do lệnh rút bị từ chối " + request.getAmount(), null);
         }
         withdrawalRequestRepository.save(request);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Wallet getWalletByUserId(String userId) {
+        return walletRepository.findByUserId(userId).orElseGet(() -> {
+            Wallet newWallet = Wallet.builder()
+                    .userId(userId)
+                    .walletType("SELLER")
+                    .availableBalance(0.0)
+                    .escrowBalance(0.0)
+                    .build();
+            return walletRepository.save(newWallet);
+        });
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<WalletTransaction> getTransactionsByWalletId(String walletId) {
+        return walletTransactionRepository.findByWalletIdOrderByCreatedAtDesc(walletId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<WithdrawalRequest> getWithdrawalRequestsBySellerId(String sellerId) {
+        return withdrawalRequestRepository.findBySellerIdOrderByCreatedAtDesc(sellerId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<WithdrawalRequest> getAllWithdrawalRequests() {
+        return withdrawalRequestRepository.findAll(Sort.by(Sort.Direction.DESC, "createdAt"));
     }
 
     private Wallet getWallet(String userId) {
