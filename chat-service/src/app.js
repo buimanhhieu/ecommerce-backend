@@ -5,6 +5,7 @@ const cors = require('cors');
 const chatRoutes = require('./routes');
 const { initSocket } = require('./config/socket');
 const { registerChatHandlers } = require('./sockets/chatSocket');
+const { registerOrderEventsConsumer } = require('./sockets/orderEventsConsumer');
 const reminderService = require('./services/reminderService');
 const pollService = require('./services/pollService');
 
@@ -23,6 +24,7 @@ app.use('/chat', chatRoutes);
 
 const io = initSocket(server);
 registerChatHandlers(io);
+registerOrderEventsConsumer(io);
 
 server.listen(PORT, () => {
   console.log(`Chat service running on port ${PORT}`);
