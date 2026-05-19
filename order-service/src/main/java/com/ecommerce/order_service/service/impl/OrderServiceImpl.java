@@ -63,7 +63,7 @@ public class OrderServiceImpl implements OrderService {
                         .filter(i -> sellerId.equals(i.getSellerId()))
                         .map(i -> java.math.BigDecimal.valueOf(i.getPrice()).multiply(java.math.BigDecimal.valueOf(i.getQuantity())))
                         .reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
-                java.math.BigDecimal d = voucherService.computeDiscount(voucher.getId(), sellerId, sellerSubtotal);
+                java.math.BigDecimal d = voucherService.computeDiscount(voucher.getId(), sellerId, userId, sellerSubtotal);
                 if (d.compareTo(java.math.BigDecimal.ZERO) > 0) {
                     discount = d.doubleValue();
                     voucherId = voucher.getId();

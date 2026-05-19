@@ -12,7 +12,8 @@ import java.time.LocalDateTime;
     name = "shop_vouchers",
     indexes = {
         @Index(name = "idx_voucher_seller", columnList = "seller_id, active"),
-        @Index(name = "idx_voucher_code", columnList = "code")
+        @Index(name = "idx_voucher_code", columnList = "code"),
+        @Index(name = "idx_voucher_target", columnList = "target_user_id")
     }
 )
 @Data
@@ -28,6 +29,10 @@ public class ShopVoucher {
 
     @Column(name = "seller_id", nullable = false, length = 36)
     private String sellerId;
+
+    // Nếu khác null → voucher private, chỉ user này thấy/dùng được. Null = public.
+    @Column(name = "target_user_id", length = 36)
+    private String targetUserId;
 
     @Column(nullable = false, length = 32)
     private String code;

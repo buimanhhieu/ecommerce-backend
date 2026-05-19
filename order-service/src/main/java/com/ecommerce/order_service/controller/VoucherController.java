@@ -47,6 +47,23 @@ public class VoucherController {
         return ResponseEntity.ok(voucherService.create(sellerId, request));
     }
 
+    // Tạo voucher private gửi qua chat. targetUserId nằm trong body.
+    @PostMapping("/private")
+    public ResponseEntity<VoucherResponse> createPrivate(
+            @RequestHeader(value = "X-User-Id", required = false) String sellerId,
+            @Valid @RequestBody VoucherRequest request) {
+        if (sellerId == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        return ResponseEntity.ok(voucherService.createPrivate(sellerId, request.getTargetUserId(), request));
+    }
+
+    // Get detail dùng cho card trong chat (hiện trạng thái saved/expired/usedUp)
+    @GetMapping("/{id}")
+    public ResponseEntity<VoucherResponse> getById(
+            @PathVariable("id") String id,
+            @RequestHeader(value = "X-User-Id", required = false) String userId) {
+        return ResponseEntity.ok(voucherService.getById(id, userId));
+    }
+
     @PutMapping("/{id}")
     public ResponseEntity<VoucherResponse> update(
             @RequestHeader(value = "X-User-Id", required = false) String sellerId,

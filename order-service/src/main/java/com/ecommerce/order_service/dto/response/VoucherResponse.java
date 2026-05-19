@@ -15,6 +15,7 @@ import java.time.LocalDateTime;
 public class VoucherResponse {
     private String id;
     private String sellerId;
+    private String targetUserId;
     private String code;
     private String title;
     private String discountType;
@@ -26,4 +27,6 @@ public class VoucherResponse {
     private LocalDateTime expiresAt;
     private Boolean active;
     private boolean saved;
+    private boolean expired;
+    private boolean usedUp;
 }

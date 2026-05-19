@@ -16,6 +16,12 @@ public interface VoucherService {
 
     VoucherResponse create(String sellerId, VoucherRequest request);
 
+    // Tạo voucher private (gửi qua chat) — chỉ targetUserId mới thấy/dùng được
+    VoucherResponse createPrivate(String sellerId, String targetUserId, VoucherRequest request);
+
+    // Lấy 1 voucher theo id, nếu userId truyền vào thì kèm cờ saved/expired/usedUp
+    VoucherResponse getById(String voucherId, String userId);
+
     VoucherResponse update(String sellerId, String id, VoucherRequest request);
 
     void delete(String sellerId, String id);
@@ -28,7 +34,7 @@ public interface VoucherService {
      * Validate and compute discount for an order with the given voucher and item subtotals (per seller).
      * Returns the computed discount amount (>= 0).
      */
-    BigDecimal computeDiscount(String voucherId, String sellerId, BigDecimal subtotalForSeller);
+    BigDecimal computeDiscount(String voucherId, String sellerId, String userId, BigDecimal subtotalForSeller);
 
     void incrementUsage(String voucherId);
 

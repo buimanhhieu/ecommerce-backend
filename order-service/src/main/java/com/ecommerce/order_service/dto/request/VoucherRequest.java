@@ -32,4 +32,7 @@ public class VoucherRequest {
     private LocalDateTime expiresAt;
 
     private Boolean active;
+
+    // Chỉ áp dụng khi tạo private voucher (gửi qua chat). Null = public.
+    private String targetUserId;
 }

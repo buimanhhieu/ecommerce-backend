@@ -75,6 +75,42 @@ public class VoucherServiceImpl implements VoucherService {
 
     @Override
     @Transactional
+    public VoucherResponse createPrivate(String sellerId, String targetUserId, VoucherRequest request) {
+        if (targetUserId == null || targetUserId.isBlank()) {
+            throw new RuntimeException("TARGET_USER_REQUIRED");
+        }
+        validateRequest(request);
+        ShopVoucher voucher = ShopVoucher.builder()
+                .sellerId(sellerId)
+                .targetUserId(targetUserId)
+                .code(request.getCode().toUpperCase())
+                .title(request.getTitle())
+                .discountType(request.getDiscountType())
+                .discountValue(request.getDiscountValue())
+                .minOrderAmount(request.getMinOrderAmount() == null ? BigDecimal.ZERO : request.getMinOrderAmount())
+                .maxDiscount(request.getMaxDiscount())
+                .usageLimit(request.getUsageLimit())
+                .usedCount(0)
+                .expiresAt(request.getExpiresAt())
+                .active(true)
+                .build();
+        return toResponse(voucherRepository.save(voucher), false);
+    }
+
+    @Override
+    public VoucherResponse getById(String voucherId, String userId) {
+        ShopVoucher v = voucherRepository.findById(voucherId)
+                .orElseThrow(() -> new RuntimeException("VOUCHER_NOT_FOUND"));
+        // Private voucher chỉ target user mới được xem
+        if (v.getTargetUserId() != null && userId != null && !v.getTargetUserId().equals(userId)) {
+            throw new RuntimeException("FORBIDDEN");
+        }
+        boolean saved = userId != null && savedRepository.existsByUserIdAndVoucherId(userId, voucherId);
+        return toResponse(v, saved);
+    }
+
+    @Override
+    @Transactional
     public VoucherResponse update(String sellerId, String id, VoucherRequest request) {
         validateRequest(request);
         ShopVoucher voucher = voucherRepository.findById(id)
@@ -110,8 +146,12 @@ public class VoucherServiceImpl implements VoucherService {
     @Override
     @Transactional
     public void save(String userId, String voucherId) {
-        voucherRepository.findById(voucherId)
+        ShopVoucher v = voucherRepository.findById(voucherId)
                 .orElseThrow(() -> new RuntimeException("VOUCHER_NOT_FOUND"));
+        // Private voucher: chỉ targetUserId mới được lưu
+        if (v.getTargetUserId() != null && !v.getTargetUserId().equals(userId)) {
+            throw new RuntimeException("FORBIDDEN");
+        }
         if (savedRepository.existsByUserIdAndVoucherId(userId, voucherId)) {
             return;
         }
@@ -128,11 +168,13 @@ public class VoucherServiceImpl implements VoucherService {
     }
 
     @Override
-    public BigDecimal computeDiscount(String voucherId, String sellerId, BigDecimal subtotalForSeller) {
+    public BigDecimal computeDiscount(String voucherId, String sellerId, String userId, BigDecimal subtotalForSeller) {
         if (voucherId == null || subtotalForSeller == null) return BigDecimal.ZERO;
         ShopVoucher v = voucherRepository.findById(voucherId).orElse(null);
         if (v == null || !Boolean.TRUE.equals(v.getActive())) return BigDecimal.ZERO;
         if (!v.getSellerId().equals(sellerId)) return BigDecimal.ZERO;
+        // Private voucher: chỉ targetUserId mới apply được
+        if (v.getTargetUserId() != null && !v.getTargetUserId().equals(userId)) return BigDecimal.ZERO;
         if (v.getExpiresAt() != null && v.getExpiresAt().isBefore(LocalDateTime.now())) return BigDecimal.ZERO;
         if (v.getUsageLimit() != null && v.getUsedCount() >= v.getUsageLimit()) return BigDecimal.ZERO;
         if (v.getMinOrderAmount() != null && subtotalForSeller.compareTo(v.getMinOrderAmount()) < 0) return BigDecimal.ZERO;
@@ -179,9 +221,12 @@ public class VoucherServiceImpl implements VoucherService {
     }
 
     private VoucherResponse toResponse(ShopVoucher v, boolean saved) {
+        boolean expired = v.getExpiresAt() != null && v.getExpiresAt().isBefore(LocalDateTime.now());
+        boolean usedUp = v.getUsageLimit() != null && v.getUsedCount() >= v.getUsageLimit();
         return VoucherResponse.builder()
                 .id(v.getId())
                 .sellerId(v.getSellerId())
+                .targetUserId(v.getTargetUserId())
                 .code(v.getCode())
                 .title(v.getTitle())
                 .discountType(v.getDiscountType())
@@ -193,6 +238,8 @@ public class VoucherServiceImpl implements VoucherService {
                 .expiresAt(v.getExpiresAt())
                 .active(v.getActive())
                 .saved(saved)
+                .expired(expired)
+                .usedUp(usedUp)
                 .build();
     }
 }

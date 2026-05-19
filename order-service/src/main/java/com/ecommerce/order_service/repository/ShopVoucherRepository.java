@@ -14,7 +14,9 @@ public interface ShopVoucherRepository extends JpaRepository<ShopVoucher, String
 
     List<ShopVoucher> findBySellerIdOrderByCreatedAtDesc(String sellerId);
 
+    // Chỉ trả voucher public (targetUserId IS NULL) cho danh sách shop công khai
     @Query("SELECT v FROM ShopVoucher v WHERE v.sellerId = :sellerId AND v.active = true " +
+           "AND v.targetUserId IS NULL " +
            "AND (v.expiresAt IS NULL OR v.expiresAt > :now) " +
            "AND (v.usageLimit IS NULL OR v.usedCount < v.usageLimit) " +
            "ORDER BY v.createdAt DESC")
