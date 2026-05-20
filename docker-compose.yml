@@ -158,6 +158,8 @@ services:
       - app-network
     ports:
       - "8084:8084"
+    environment:
+      - DB_NAME=cart_db
 
   order-service:
     <<: *default-logging
