@@ -101,8 +101,13 @@ public class VoucherServiceImpl implements VoucherService {
     public VoucherResponse getById(String voucherId, String userId) {
         ShopVoucher v = voucherRepository.findById(voucherId)
                 .orElseThrow(() -> new RuntimeException("VOUCHER_NOT_FOUND"));
-        // Private voucher chỉ target user mới được xem
-        if (v.getTargetUserId() != null && userId != null && !v.getTargetUserId().equals(userId)) {
+        // Private voucher: chỉ seller (chủ voucher) hoặc targetUserId mới được xem.
+        // Trước đây seller cũng bị chặn vì chỉ check targetUserId → seller mở chat
+        // sau khi gửi voucher private sẽ thấy card kẹt "Đang tải voucher...".
+        if (v.getTargetUserId() != null
+                && userId != null
+                && !v.getTargetUserId().equals(userId)
+                && !v.getSellerId().equals(userId)) {
             throw new RuntimeException("FORBIDDEN");
         }
         boolean saved = userId != null && savedRepository.existsByUserIdAndVoucherId(userId, voucherId);
