@@ -13,7 +13,7 @@ spring:
       max-request-size: 10MB
 
   datasource:
-    url: jdbc:postgresql://${POSTGRES_HOST:postgres}:5432/${DB_NAME:ecommerce}
+    url: jdbc:postgresql://${POSTGRES_HOST:postgres}:5432/${DB_NAME:user_db}
     username: ${POSTGRES_USER:postgres}
     password: ${POSTGRES_PASSWORD:root}
     driver-class-name: org.postgresql.Driver

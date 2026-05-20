@@ -105,7 +105,7 @@ services:
     environment:
       - POSTGRES_HOST=postgres
       - REDIS_HOST=redis
-      - DB_NAME=ecommerce
+      - DB_NAME=user_db
 
 
   user-service:
@@ -124,7 +124,7 @@ services:
     environment:
       - POSTGRES_HOST=postgres
       - REDIS_HOST=redis
-      - DB_NAME=ecommerce
+      - DB_NAME=user_db
       - AWS_ACCESS_KEY=${AWS_ACCESS_KEY_ID}
       - AWS_SECRET_KEY=${AWS_SECRET_ACCESS_KEY}
       - AWS_REGION=ap-southeast-2
