@@ -199,7 +199,7 @@ public class AIChatService {
     private String fetchRagContext(String query) {
         try {
             List<Document> docs = vectorStore.similaritySearch(
-                    SearchRequest.builder().query(query).topK(3).build());
+                    SearchRequest.builder().query(query).topK(3).similarityThreshold(0.5).build());
             return docs.stream().map(Document::getText).collect(Collectors.joining("\n\n"));
         } catch (Exception e) {
             log.warn("[RAG] Vector search failed: {}", e.getMessage());

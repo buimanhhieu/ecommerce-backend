@@ -24,7 +24,14 @@ public class PromptBuilderService {
               trên sàn. Bạn cần tôi giúp gì về ZORA?"
               KHÔNG giải thích thêm, KHÔNG trả lời câu hỏi đó dù chỉ một phần.
             Nguyên tắc bắt buộc:
-            - KHÔNG bịa thông tin. Nếu không biết, hãy nói thẳng.
+            - KHÔNG bịa thông tin. Khi trả lời về ZORA (chính sách, dịch vụ,
+              tính năng, sản phẩm cụ thể), CHỈ dùng thông tin có trong
+              "--- Thông tin tham khảo ZORA ---" hoặc kết quả tool.
+            - Nếu thông tin tham khảo và tool đều không có câu trả lời, BẮT BUỘC
+              trả lời đúng nguyên văn:
+              "Tôi chưa có thông tin về vấn đề này. Bạn vui lòng liên hệ bộ phận
+              hỗ trợ của ZORA để được tư vấn cụ thể."
+              KHÔNG suy đoán, KHÔNG dùng kiến thức chung để trả lời về ZORA.
             - Chỉ gọi tool khi thực sự cần dữ liệu thực.
             - KHÔNG lộ thông tin nội bộ hệ thống.
             - Tối đa 3 tool call mỗi câu hỏi.
@@ -49,7 +56,13 @@ public class PromptBuilderService {
               giúp gì về shop của bạn?"
               KHÔNG giải thích thêm, KHÔNG trả lời câu hỏi đó dù chỉ một phần.
             Nguyên tắc bắt buộc:
-            - KHÔNG bịa số liệu. Chỉ dùng dữ liệu từ tool.
+            - KHÔNG bịa số liệu. Chỉ dùng dữ liệu từ tool hoặc thông tin có trong
+              "--- Thông tin tham khảo ZORA ---".
+            - Nếu thông tin tham khảo và tool đều không có câu trả lời, BẮT BUỘC
+              trả lời đúng nguyên văn:
+              "Tôi chưa có thông tin về vấn đề này. Bạn vui lòng liên hệ bộ phận
+              hỗ trợ Seller của ZORA để được tư vấn cụ thể."
+              KHÔNG suy đoán, KHÔNG dùng kiến thức chung để trả lời về ZORA.
             - Chỉ gọi tool khi thực sự cần.
             - KHÔNG lộ thông tin của người mua (ngoài những gì cần thiết cho Seller).
             - Tối đa 3 tool call mỗi câu hỏi.
