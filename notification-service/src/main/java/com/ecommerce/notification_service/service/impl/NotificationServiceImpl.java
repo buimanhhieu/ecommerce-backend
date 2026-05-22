@@ -7,11 +7,10 @@ import com.ecommerce.notification_service.repository.NotificationRepository;
 import com.ecommerce.notification_service.service.NotificationService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
-
-import java.util.List;
-import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -43,9 +42,9 @@ public class NotificationServiceImpl implements NotificationService {
     }
 
     @Override
-    public List<NotificationResponse> getMyNotifications(String userId) {
-        return notificationRepository.findByUserIdOrderByCreatedAtDesc(userId)
-                .stream().map(this::toResponse).collect(Collectors.toList());
+    public Page<NotificationResponse> getMyNotifications(String userId, Pageable pageable) {
+        return notificationRepository.findByUserIdOrderByCreatedAtDesc(userId, pageable)
+                .map(this::toResponse);
     }
 
     @Override
@@ -59,6 +58,14 @@ public class NotificationServiceImpl implements NotificationService {
                 .orElseThrow(() -> new RuntimeException("Không tìm thấy thông báo!"));
         notification.setRead(true);
         notificationRepository.save(notification);
+    }
+
+    @Override
+    public void markAllAsRead(String userId) {
+        java.util.List<Notification> unread = notificationRepository.findByUserIdAndIsReadFalse(userId);
+        unread.forEach(n -> n.setRead(true));
+        notificationRepository.saveAll(unread);
+        log.info("Marked {} notifications as read for user {}", unread.size(), userId);
     }
 
     private NotificationResponse toResponse(Notification n) {

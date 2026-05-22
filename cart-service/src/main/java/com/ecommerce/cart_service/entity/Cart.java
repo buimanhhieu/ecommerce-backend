@@ -28,6 +28,7 @@ public class Cart {
             cascade = CascadeType.ALL,
             orphanRemoval = true,
             fetch = FetchType.LAZY)
+    @OrderBy("createdAt ASC")
     private List<CartItem> items = new ArrayList<>();
 
     @PrePersist

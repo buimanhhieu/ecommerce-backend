@@ -1,6 +1,7 @@
 package com.ecommerce.cart_service.service.impl;
 
 import com.ecommerce.cart_service.dto.request.CartItemRequest;
+import com.ecommerce.cart_service.dto.request.MergeCartRequest;
 import com.ecommerce.cart_service.dto.response.CartItemResponse;
 import com.ecommerce.cart_service.dto.response.CartResponse;
 import com.ecommerce.cart_service.entity.Cart;
@@ -14,6 +15,7 @@ import com.ecommerce.cart_service.repository.CartRepository;
 import com.ecommerce.cart_service.service.CartService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -42,19 +44,28 @@ public class CartServiceImpl implements CartService {
                                 .id(i.getId())
                                 .productId(i.getProductId())
                                 .variantId(i.getVariantId())
+                                .variantName(i.getVariantName())
+                                .name(i.getName())
+                                .image(i.getImage())
+                                .sellerId(i.getSellerId())
                                 .quantity(i.getQuantity())
                                 .price(i.getPrice())
+                                .subtotal(i.getPrice() * i.getQuantity())
                                 .build()
                 ).toList();
 
         Double totalPrice = items.stream()
                 .mapToDouble(item -> item.getPrice() * item.getQuantity())
                 .sum();
+        Integer totalQuantity = items.stream()
+                .mapToInt(CartItemResponse::getQuantity)
+                .sum();
 
         return CartResponse.builder()
                 .id(cart.getId())
                 .userId(cart.getUserId())
                 .items(items)
+                .totalQuantity(totalQuantity)
                 .totalPrice(totalPrice)
                 .build();
     }
@@ -80,6 +91,10 @@ public class CartServiceImpl implements CartService {
                     .cart(cart)
                     .productId(request.getProductId())
                     .variantId(request.getVariantId())
+                    .variantName(request.getVariantName())
+                    .name(request.getName())
+                    .image(request.getImage())
+                    .sellerId(request.getSellerId())
                     .quantity(request.getQuantity())
                     .price(request.getPrice())
                     .createdAt(LocalDateTime.now())
@@ -125,11 +140,46 @@ public class CartServiceImpl implements CartService {
     }
 
     @Override
+    @Transactional
     public void clearCart(String userId) {
         Cart cart = cartRepository.findByUserId(userId)
                 .orElseThrow(() -> new CartNotFoundException("Cart not found"));
 
-        cart.getItems().clear();
-        cartRepository.save(cart);
+        cartItemRepository.deleteByCartId(cart.getId());
+    }
+
+    @Override
+    public void mergeCart(String userId, MergeCartRequest request) {
+        if (request.getItems() == null || request.getItems().isEmpty()) return;
+
+        Cart cart = getOrCreateCart(userId);
+
+        for (MergeCartRequest.MergeCartItemRequest incoming : request.getItems()) {
+            var existing = cartItemRepository.findByCartIdAndProductIdAndVariantId(
+                    cart.getId(),
+                    incoming.getProductId(),
+                    incoming.getVariantId()
+            );
+
+            if (existing.isPresent()) {
+                CartItem item = existing.get();
+                item.setQuantity(item.getQuantity() + incoming.getQuantity());
+                cartItemRepository.save(item);
+            } else {
+                CartItem item = CartItem.builder()
+                        .cart(cart)
+                        .productId(incoming.getProductId())
+                        .variantId(incoming.getVariantId())
+                        .variantName(incoming.getVariantName())
+                        .name(incoming.getName())
+                        .image(incoming.getImage())
+                        .sellerId(incoming.getSellerId())
+                        .quantity(incoming.getQuantity())
+                        .price(incoming.getPrice())
+                        .createdAt(LocalDateTime.now())
+                        .build();
+                cartItemRepository.save(item);
+            }
+        }
     }
 }

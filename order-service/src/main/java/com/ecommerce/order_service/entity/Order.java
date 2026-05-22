@@ -2,6 +2,7 @@ package com.ecommerce.order_service.entity;
 
 import jakarta.persistence.*;
 import lombok.*;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -22,12 +23,33 @@ public class Order {
 
     private Double totalPrice;
 
-    private String status;
+    private Double discount;
+
+    private String status; // PENDING, CONFIRMED, SHIPPING, DELIVERED, CANCELLED
+
+    private String paymentMethod; // COD, STRIPE
+    
+    private String paymentStatus; // PENDING, PAID, FAILED
+
+    private String trackingNumber;
+    private String shippingProvider;
+    private LocalDate estimatedDeliveryDate;
+    private LocalDateTime deliveredAt;
+
+    @Column(name = "voucher_id", length = 36)
+    private String voucherId;
+
+    @Column(name = "discount_amount")
+    private Double discountAmount;
+
+    @Column(name = "shipping_fee")
+    private Double shippingFee;
 
     @Embedded
     private ShippingAddress shippingAddress;
 
     @OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
+    @Builder.Default
     private List<OrderItem> items = new ArrayList<>();
 
     private LocalDateTime createdAt;

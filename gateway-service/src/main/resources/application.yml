@@ -4,6 +4,8 @@ server:
 spring:
   application:
     name: gateway-service
+  codec:
+    max-in-memory-size: 10MB
     
   # Redis Configuration for Rate Limiting
   data:
@@ -13,6 +15,8 @@ spring:
 
   cloud:
     gateway:
+      x-forwarded:
+        prefix-enabled: false
       # CORS Configuration (Centralized here for all services)
       # Note: This handles CORS for ALL requests through the gateway at /api/*
       # For direct service access (e.g., http://localhost:8087/notifications),
@@ -20,10 +24,8 @@ spring:
       globalcors:
         corsConfigurations:
           '[/**]':
-            allowedOrigins: 
-              - "http://localhost:5173"
-              - "http://localhost:3000"
-              - "http://localhost:4173"
+            allowedOriginPatterns:
+              - "*"
             allowedMethods:
               - GET
               - POST
@@ -35,6 +37,7 @@ spring:
             allowCredentials: true
             maxAge: 3600
       default-filters:
+        - DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials, RETAIN_FIRST
         - name: RequestRateLimiter
           args:
             redis-rate-limiter.replenishRate: 10
@@ -63,6 +66,7 @@ spring:
             - Path=/api/products/**
           filters:
             - RewritePath=/api/products(?<segment>/?.*), /products$\{segment}
+            - RemoveRequestHeader=X-Forwarded-Prefix
 
         - id: cart-service
           uri: http://${CART_SERVICE_URL:cart-service:8084}
@@ -77,6 +81,20 @@ spring:
             - Path=/api/orders/**
           filters:
             - RewritePath=/api/orders(?<segment>/?.*), /orders$\{segment}
+
+        - id: shipping-service
+          uri: http://${ORDER_SERVICE_URL:order-service:8085}
+          predicates:
+            - Path=/api/shipping/**
+          filters:
+            - RewritePath=/api/shipping(?<segment>/?.*), /shipping$\{segment}
+
+        - id: ads-service
+          uri: http://${PRODUCT_SERVICE_URL:product-service:8083}
+          predicates:
+            - Path=/api/ads/**
+          filters:
+            - RewritePath=/api/ads(?<segment>/?.*), /ads$\{segment}
 
         - id: payment-service
           uri: http://${PAYMENT_SERVICE_URL:payment-service:8086}
@@ -98,6 +116,27 @@ spring:
             - Path=/api/chat/**
           filters:
             - RewritePath=/api/chat(?<segment>/?.*), /chat$\{segment}
+
+        - id: ai-service
+          uri: http://${AI_SERVICE_URL:ai-service:8089}
+          predicates:
+            - Path=/api/ai/**
+          filters:
+            - RewritePath=/api/ai(?<segment>/?.*), /ai$\{segment}
+            - SetResponseHeader=X-Accel-Buffering, no
+          metadata:
+            response-timeout: 120000
+            connect-timeout: 5000
+
+        - id: chat-websocket
+          uri: http://${CHAT_SERVICE_URL:chat-service:8088}
+          predicates:
+            - Path=/socket.io/**
+
+        - id: notification-websocket
+          uri: http://${NOTIFICATION_SERVICE_URL:notification-service:8087}
+          predicates:
+            - Path=/ws/**
 
 # Logging Configuration
 logging:

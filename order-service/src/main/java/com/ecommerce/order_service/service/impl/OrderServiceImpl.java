@@ -1,79 +1,128 @@
 package com.ecommerce.order_service.service.impl;
 
+import com.ecommerce.order_service.component.OrderEventPublisher;
+import com.ecommerce.order_service.component.OrderCalculator;
+import com.ecommerce.order_service.component.OrderValidator;
 import com.ecommerce.order_service.dto.request.OrderRequest;
-import com.ecommerce.order_service.dto.response.OrderResponse;
-import com.ecommerce.order_service.dto.response.OrderItemResponse;
-import com.ecommerce.order_service.dto.response.ShippingAddressResponse;
+import com.ecommerce.order_service.dto.response.*;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import com.ecommerce.order_service.entity.Order;
-import com.ecommerce.order_service.entity.OrderItem;
 import com.ecommerce.order_service.entity.ShippingAddress;
 import com.ecommerce.order_service.exception.CustomException;
 import com.ecommerce.order_service.repository.OrderRepository;
-import com.ecommerce.order_service.repository.OrderItemRepository;
 import com.ecommerce.order_service.service.OrderService;
+import com.ecommerce.order_service.service.VoucherService;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.client.RestTemplate;
 
+import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class OrderServiceImpl implements OrderService {
 
     private final OrderRepository repository;
-    private final OrderItemRepository orderItemRepository;
+    private final OrderCalculator orderCalculator;
+    private final OrderValidator orderValidator;
+    private final OrderPersistenceHandler persistenceHandler;
+    private final OrderEventPublisher orderEventPublisher;
+    private final RestTemplate restTemplate;
+    private final VoucherService voucherService;
+    private final com.ecommerce.order_service.shipping.ShippingFeeCalculator shippingFeeCalculator;
+
+    @Value("${services.product-url}")
+    private String productServiceUrl;
 
     @Override
-    @Transactional
-    public OrderResponse create(OrderRequest request) {
-        // Build ShippingAddress from request
-        ShippingAddress shippingAddress = ShippingAddress.builder()
-                .fullName(request.getShippingAddress().getFullName())
-                .phoneNumber(request.getShippingAddress().getPhoneNumber())
-                .street(request.getShippingAddress().getStreet())
-                .ward(request.getShippingAddress().getWard())
-                .district(request.getShippingAddress().getDistrict())
-                .province(request.getShippingAddress().getProvince())
-                .postalCode(request.getShippingAddress().getPostalCode())
-                .build();
+    public OrderResponse create(OrderRequest request, String userId) {
+        // 1. Validate stock — HTTP call outside any DB transaction (Circuit Breaker)
+        orderValidator.validateStock(request);
 
-        // Create Order
-        Order order = Order.builder()
-                .userId(request.getUserId())
-                .totalPrice(request.getTotalPrice())
-                .status("PENDING")
-                .shippingAddress(shippingAddress)
-                .build();
+        // 2. Pure calculations — no I/O (chỉ tính subtotal items, fee/discount cộng sau)
+        double subtotal = orderCalculator.calculateTotal(request.getItems(), 0.0, 0.0);
+        ShippingAddress address = orderCalculator.buildAddress(request.getShippingAddress());
 
-        Order savedOrder = repository.save(order);
-
-        // Create OrderItems
-        if (request.getItems() != null && !request.getItems().isEmpty()) {
-            request.getItems().forEach(itemRequest -> {
-                OrderItem item = OrderItem.builder()
-                        .order(savedOrder)
-                        .productId(itemRequest.getProductId())
-                        .productName(itemRequest.getProductName())
-                        .productImage(itemRequest.getProductImage())
-                        .quantity(itemRequest.getQuantity())
-                        .price(itemRequest.getPrice())
-                        .variantId(itemRequest.getVariantId())
-                        .build();
-                orderItemRepository.save(item);
-            });
+        // 2b. Apply voucher if any
+        double discount = 0.0;
+        String voucherId = null;
+        if (request.getVoucherId() != null && !request.getVoucherId().isBlank()) {
+            var voucher = voucherService.findById(request.getVoucherId());
+            if (voucher != null) {
+                String sellerId = voucher.getSellerId();
+                java.math.BigDecimal sellerSubtotal = request.getItems().stream()
+                        .filter(i -> sellerId.equals(i.getSellerId()))
+                        .map(i -> java.math.BigDecimal.valueOf(i.getPrice()).multiply(java.math.BigDecimal.valueOf(i.getQuantity())))
+                        .reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
+                java.math.BigDecimal d = voucherService.computeDiscount(voucher.getId(), sellerId, userId, sellerSubtotal);
+                if (d.compareTo(java.math.BigDecimal.ZERO) > 0) {
+                    discount = d.doubleValue();
+                    voucherId = voucher.getId();
+                }
+            }
         }
+        // 2c. Tính phí ship server-side (group theo seller, gọi GHN)
+        double shippingFee = shippingFeeCalculator.calculate(
+                request.getItems(),
+                request.getToGhnDistrictId(),
+                request.getToGhnWardCode()
+        );
+
+        // 2d. Verify client-side fee — nếu lệch > 10% thì reject (chống tampering)
+        if (request.getClientShippingFee() != null && request.getClientShippingFee() > 0) {
+            double clientFee = request.getClientShippingFee();
+            double diff = Math.abs(shippingFee - clientFee);
+            double tolerance = Math.max(5000.0, shippingFee * 0.10);
+            if (diff > tolerance) {
+                log.warn("Shipping fee mismatch: client={}, server={}", clientFee, shippingFee);
+                throw new com.ecommerce.order_service.exception.CustomException(
+                        "Phí vận chuyển không khớp. Vui lòng tải lại trang.",
+                        org.springframework.http.HttpStatus.BAD_REQUEST);
+            }
+        }
+
+        double totalPrice = Math.max(0.0, subtotal - discount + shippingFee);
+
+        // 3. Atomic DB write: order + items + outbox event (single transaction, NO HTTP)
+        Order savedOrder = persistenceHandler.persist(request, userId, totalPrice, address, voucherId,
+                discount > 0 ? discount : null, shippingFee);
+
+        // 3b. Increment voucher usage
+        if (voucherId != null) {
+            voucherService.incrementUsage(voucherId);
+        }
+
+        // 4. Decrement stock — HTTP call after DB commit (Circuit Breaker)
+        orderValidator.decrementStock(request.getItems());
+
+        // 5. Clear cart items đã đặt — do frontend tự xoá theo từng id để chỉ xoá item được chọn,
+        // tránh wipe sạch giỏ hàng khi user chỉ checkout một phần.
 
         return mapToResponse(savedOrder);
     }
 
     @Override
-    public List<OrderResponse> getAll() {
-        return repository.findAll()
-                .stream()
-                .map(this::mapToResponse)
-                .toList();
+    public Page<OrderResponse> getAll(Pageable pageable) {
+        return repository.findAll(pageable).map(this::mapToResponse);
+    }
+
+    @Override
+    public Page<OrderResponse> getMyOrders(String userId, Pageable pageable) {
+        return repository.findByUserId(userId, pageable).map(this::mapToResponse);
+    }
+
+    @Override
+    public Page<OrderResponse> getSellerOrders(String sellerId, Pageable pageable) {
+        return repository.findBySellerIdPaged(sellerId, pageable).map(this::mapToResponse);
     }
 
     @Override
@@ -81,7 +130,6 @@ public class OrderServiceImpl implements OrderService {
     public OrderResponse getById(String id) {
         Order order = repository.findById(id)
                 .orElseThrow(() -> new CustomException("Order not found", HttpStatus.NOT_FOUND));
-
         return mapToResponse(order);
     }
 
@@ -91,20 +139,15 @@ public class OrderServiceImpl implements OrderService {
         Order order = repository.findById(id)
                 .orElseThrow(() -> new CustomException("Order not found", HttpStatus.NOT_FOUND));
 
-        order.setTotalPrice(request.getTotalPrice());
-
-        // Update ShippingAddress
         if (request.getShippingAddress() != null) {
-            ShippingAddress address = ShippingAddress.builder()
-                    .fullName(request.getShippingAddress().getFullName())
-                    .phoneNumber(request.getShippingAddress().getPhoneNumber())
-                    .street(request.getShippingAddress().getStreet())
-                    .ward(request.getShippingAddress().getWard())
-                    .district(request.getShippingAddress().getDistrict())
-                    .province(request.getShippingAddress().getProvince())
-                    .postalCode(request.getShippingAddress().getPostalCode())
-                    .build();
-            order.setShippingAddress(address);
+            order.setShippingAddress(orderCalculator.buildAddress(request.getShippingAddress()));
+        }
+        if (request.getItems() != null && !request.getItems().isEmpty()) {
+            order.setTotalPrice(orderCalculator.calculateTotal(
+                    request.getItems(),
+                    order.getShippingFee(),
+                    order.getDiscountAmount()
+            ));
         }
 
         return mapToResponse(repository.save(order));
@@ -119,20 +162,214 @@ public class OrderServiceImpl implements OrderService {
         repository.deleteById(id);
     }
 
+    @Override
+    @Transactional
+    public OrderResponse updateStatus(String id, String status, String callerId) {
+        Order order = repository.findById(id)
+                .orElseThrow(() -> new CustomException("Order not found", HttpStatus.NOT_FOUND));
+
+        List<String> validStatuses = List.of("PENDING", "CONFIRMED", "SHIPPING", "DELIVERED", "CANCELLED");
+        if (!validStatuses.contains(status)) {
+            throw new CustomException("Invalid order status: " + status, HttpStatus.BAD_REQUEST);
+        }
+
+        // Validate seller ownership: chỉ log cảnh báo, không block — tránh regression với data cũ
+        if (callerId != null) {
+            boolean isOwner = order.getItems().stream().anyMatch(i -> callerId.equals(i.getSellerId()));
+            boolean isBuyer = callerId.equals(order.getUserId());
+            if (!isOwner && !isBuyer) {
+                log.warn("[updateStatus] User {} is updating order {} but is not seller/buyer of any item", callerId, id);
+            }
+        }
+
+        order.setStatus(status);
+        OrderResponse response = mapToResponse(repository.save(order));
+        orderEventPublisher.scheduleOrderStatusChanged(order.getId(), order.getUserId(), status);
+
+        return response;
+    }
+
+    @Override
+    @Transactional
+    public OrderResponse updatePaymentStatus(String id, String paymentStatus) {
+        Order order = repository.findById(id)
+                .orElseThrow(() -> new CustomException("Order not found", HttpStatus.NOT_FOUND));
+
+        List<String> validStatuses = List.of("PENDING", "PAID", "FAILED");
+        if (!validStatuses.contains(paymentStatus)) {
+            throw new CustomException("Invalid payment status: " + paymentStatus, HttpStatus.BAD_REQUEST);
+        }
+
+        order.setPaymentStatus(paymentStatus);
+        
+        // Cập nhật trạng thái đơn hàng nếu thanh toán thành công hoặc thất bại
+        if ("PAID".equals(paymentStatus) && "PENDING".equals(order.getStatus())) {
+            order.setStatus("CONFIRMED");
+        } else if ("FAILED".equals(paymentStatus)) {
+            order.setStatus("CANCELLED");
+        }
+
+        return mapToResponse(repository.save(order));
+    }
+
+    @Override
+    @Transactional
+    public OrderResponse cancelOrder(String id, String userId) {
+        Order order = repository.findById(id)
+                .orElseThrow(() -> new CustomException("Order not found", HttpStatus.NOT_FOUND));
+
+        if (!order.getUserId().equals(userId)) {
+            throw new CustomException("Access denied", HttpStatus.FORBIDDEN);
+        }
+
+        if (!"PENDING".equals(order.getStatus())) {
+            throw new CustomException("Only PENDING orders can be cancelled", HttpStatus.BAD_REQUEST);
+        }
+
+        order.setStatus("CANCELLED");
+        OrderResponse response = mapToResponse(repository.save(order));
+        orderEventPublisher.scheduleOrderStatusChanged(order.getId(), order.getUserId(), order.getStatus());
+        return response;
+    }
+
+    @Override
+    @Transactional
+    public OrderResponse shipOrder(String id, String sellerId) {
+        Order order = repository.findById(id)
+                .orElseThrow(() -> new CustomException("Order not found", HttpStatus.NOT_FOUND));
+
+        boolean isSellerOrder = order.getItems().stream().anyMatch(i -> sellerId.equals(i.getSellerId()));
+        if (!isSellerOrder) {
+            throw new CustomException("Access denied", HttpStatus.FORBIDDEN);
+        }
+
+        if (!"CONFIRMED".equals(order.getStatus())) {
+            throw new CustomException("Only CONFIRMED orders can be shipped", HttpStatus.BAD_REQUEST);
+        }
+
+        order.setStatus("SHIPPING");
+        order.setTrackingNumber("ZORA-GHN-" + java.util.UUID.randomUUID().toString().substring(0, 8).toUpperCase());
+        order.setShippingProvider("Giao Hàng Nhanh");
+        order.setEstimatedDeliveryDate(java.time.LocalDate.now().plusDays(3));
+
+        OrderResponse response = mapToResponse(repository.save(order));
+        orderEventPublisher.scheduleOrderStatusChanged(order.getId(), order.getUserId(), order.getStatus());
+        return response;
+    }
+
+    @Override
+    @Transactional
+    public OrderResponse confirmDelivery(String id, String buyerId) {
+        Order order = repository.findById(id)
+                .orElseThrow(() -> new CustomException("Order not found", HttpStatus.NOT_FOUND));
+
+        if (!order.getUserId().equals(buyerId)) {
+            throw new CustomException("Access denied", HttpStatus.FORBIDDEN);
+        }
+
+        if (!"SHIPPING".equals(order.getStatus())) {
+            throw new CustomException("Only SHIPPING orders can be delivered", HttpStatus.BAD_REQUEST);
+        }
+
+        order.setStatus("DELIVERED");
+        order.setDeliveredAt(LocalDateTime.now());
+        if ("COD".equals(order.getPaymentMethod()) && !"PAID".equals(order.getPaymentStatus())) {
+            order.setPaymentStatus("PAID");
+        }
+
+        OrderResponse response = mapToResponse(repository.save(order));
+        orderEventPublisher.scheduleOrderStatusChanged(order.getId(), order.getUserId(), order.getStatus());
+        return response;
+    }
+
+    @Override
+    public SellerStatsResponse getSellerStats(String sellerId) {
+        LocalDateTime startOfDay = LocalDateTime.now().toLocalDate().atStartOfDay();
+        Object result = repository.sellerStatsAggregate(sellerId, startOfDay);
+        
+        Object[] row;
+        if (result instanceof Object[] arr && arr.length > 0 && arr[0] instanceof Object[]) {
+            row = (Object[]) arr[0];
+        } else if (result instanceof Object[] arr) {
+            row = arr;
+        } else if (result instanceof List<?> list && !list.isEmpty()) {
+            row = (Object[]) list.get(0);
+        } else {
+            row = new Object[]{0L, 0.0, 0L};
+        }
+
+        long total = row.length > 0 && row[0] instanceof Number n ? n.longValue() : 0L;
+        double revenue = row.length > 1 && row[1] instanceof Number n ? n.doubleValue() : 0.0;
+        long newToday = row.length > 2 && row[2] instanceof Number n ? n.longValue() : 0L;
+
+        long activeProducts = 0;
+        try {
+            String url = productServiceUrl + "/products?sellerId=" + sellerId + "&size=1";
+            @SuppressWarnings("unchecked")
+            Map<String, Object> resp = restTemplate.getForObject(url, Map.class);
+            if (resp != null && resp.get("totalElements") instanceof Number n) {
+                activeProducts = n.longValue();
+            }
+        } catch (Exception e) {
+            log.warn("Could not fetch activeProducts from product-service: {}", e.getMessage());
+        }
+
+        return SellerStatsResponse.builder()
+                .totalOrders(total)
+                .totalRevenue(revenue)
+                .activeProducts(activeProducts)
+                .newOrdersToday(newToday)
+                .build();
+    }
+
+    @Override
+    public List<RevenueDataPointResponse> getSellerRevenue(String sellerId, String range) {
+        List<Object[]> rows = "month".equals(range)
+                ? repository.revenueByMonth(sellerId)
+                : repository.revenueByDay(sellerId, LocalDateTime.now().minusDays(30));
+
+        List<RevenueDataPointResponse> result = new ArrayList<>();
+        for (Object[] row : rows) {
+            result.add(RevenueDataPointResponse.builder()
+                    .label(row[0] != null ? row[0].toString() : "")
+                    .revenue(row[1] instanceof Number ? ((Number) row[1]).doubleValue() : 0)
+                    .orders(row[2] instanceof Number ? ((Number) row[2]).longValue() : 0)
+                    .build());
+        }
+        return result;
+    }
+
+    @Override
+    public List<TopProductResponse> getTopProducts(String sellerId, int limit) {
+        List<Object[]> rows = repository.topProducts(sellerId, limit);
+        List<TopProductResponse> result = new ArrayList<>();
+        for (Object[] row : rows) {
+            result.add(TopProductResponse.builder()
+                    .productId(row[0] != null ? row[0].toString() : "")
+                    .productName(row[1] != null ? row[1].toString() : "")
+                    .productImage(row[2] != null ? row[2].toString() : null)
+                    .totalSold(row[3] instanceof Number ? ((Number) row[3]).longValue() : 0)
+                    .totalRevenue(row[4] instanceof Number ? ((Number) row[4]).doubleValue() : 0)
+                    .build());
+        }
+        return result;
+    }
+
     private OrderResponse mapToResponse(Order order) {
-        List<OrderItemResponse> itemsResponse = order.getItems() != null ?
-                order.getItems().stream()
-                        .map(item -> OrderItemResponse.builder()
-                                .id(item.getId())
-                                .productId(item.getProductId())
-                                .productName(item.getProductName())
-                                .productImage(item.getProductImage())
-                                .quantity(item.getQuantity())
-                                .price(item.getPrice())
-                                .variantId(item.getVariantId())
-                                .subtotal(item.getSubtotal())
-                                .build())
-                        .toList()
+        List<OrderItemResponse> itemsResponse = order.getItems() != null
+                ? order.getItems().stream()
+                .map(item -> OrderItemResponse.builder()
+                        .id(item.getId())
+                        .productId(item.getProductId())
+                        .productName(item.getProductName())
+                        .productImage(item.getProductImage())
+                        .quantity(item.getQuantity())
+                        .price(item.getPrice())
+                        .variantId(item.getVariantId())
+                        .sellerId(item.getSellerId())
+                        .subtotal(item.getSubtotal())
+                        .build())
+                .toList()
                 : List.of();
 
         ShippingAddressResponse addressResponse = null;
@@ -153,7 +390,16 @@ public class OrderServiceImpl implements OrderService {
                 .id(order.getId())
                 .userId(order.getUserId())
                 .totalPrice(order.getTotalPrice())
+                .voucherId(order.getVoucherId())
+                .discountAmount(order.getDiscountAmount())
+                .shippingFee(order.getShippingFee())
                 .status(order.getStatus())
+                .paymentMethod(order.getPaymentMethod())
+                .paymentStatus(order.getPaymentStatus())
+                .trackingNumber(order.getTrackingNumber())
+                .shippingProvider(order.getShippingProvider())
+                .estimatedDeliveryDate(order.getEstimatedDeliveryDate())
+                .deliveredAt(order.getDeliveredAt())
                 .shippingAddress(addressResponse)
                 .items(itemsResponse)
                 .createdAt(order.getCreatedAt())

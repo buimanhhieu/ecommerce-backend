@@ -11,5 +11,6 @@ public class CartResponse {
     private String id;
     private String userId;
     private List<CartItemResponse> items;
+    private Integer totalQuantity;
     private Double totalPrice;
 }

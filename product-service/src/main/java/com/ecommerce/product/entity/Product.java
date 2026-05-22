@@ -3,11 +3,16 @@ package com.ecommerce.product.entity;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.UpdateTimestamp;
+import org.hibernate.type.SqlTypes;
+import jakarta.persistence.Index;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 @Entity
 @Data
@@ -16,7 +21,11 @@ import java.util.List;
 @Getter
 @Setter
 @Builder
-@Table(name = "products")
+@Table(name = "products", indexes = {
+    @Index(name = "idx_product_seller_status", columnList = "seller_id, status"),
+    @Index(name = "idx_product_category_status", columnList = "category_id, status"),
+    @Index(name = "idx_product_status_price", columnList = "status, price")
+})
 public class Product {
 
     @Id
@@ -49,6 +58,10 @@ public class Product {
     @Column(name = "rating_count")
     private Integer ratingCount;
 
+    @Column(name = "sold_count", nullable = false)
+    @Builder.Default
+    private Integer soldCount = 0;
+
     @Column(name = "discount_percent")
     private Integer discountPercent;
 
@@ -65,6 +78,29 @@ public class Product {
     @UpdateTimestamp
     @Column(name = "updated_at")
     private LocalDate updatedAt;
+
+    // Giá trị các trường thông tin chi tiết theo schema của danh mục.
+    // Key trùng với CategoryAttribute.name (vd: {"material": "Cotton", "length_cm": 90}).
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(columnDefinition = "jsonb")
+    @Builder.Default
+    private Map<String, Object> attributes = new HashMap<>();
+
+    @Column(name = "weight_g")
+    @Builder.Default
+    private Integer weightG = 500;
+
+    @Column(name = "length_cm")
+    @Builder.Default
+    private Integer lengthCm = 20;
+
+    @Column(name = "width_cm")
+    @Builder.Default
+    private Integer widthCm = 15;
+
+    @Column(name = "height_cm")
+    @Builder.Default
+    private Integer heightCm = 10;
 
      @OneToMany(mappedBy = "product", cascade = CascadeType.ALL)
      private List<ProductImage> images;

@@ -1,0 +1,172 @@
+package com.ecommerce.user_service.service.impl;
+
+import com.ecommerce.user_service.dto.SellerApplicationRequest;
+import com.ecommerce.user_service.dto.SellerApplicationResponse;
+import com.ecommerce.user_service.entity.SellerApplication;
+import com.ecommerce.user_service.exception.ResourceNotFoundException;
+import com.ecommerce.user_service.repository.KycBlacklistRepository;
+import com.ecommerce.user_service.repository.SellerApplicationRepository;
+import com.ecommerce.user_service.service.SellerApplicationService;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.text.Normalizer;
+
+@Service
+@RequiredArgsConstructor
+@Slf4j
+public class SellerApplicationServiceImpl implements SellerApplicationService {
+
+    private final SellerApplicationRepository applicationRepository;
+    private final KycBlacklistRepository blacklistRepository;
+
+    @Override
+    @Transactional
+    public SellerApplicationResponse submit(String userId, SellerApplicationRequest req, String clientIp) {
+        // Không cho phép nộp lại khi đang PENDING hoặc đã APPROVED
+        applicationRepository.findByUserId(userId).ifPresent(existing -> {
+            String status = existing.getStatus();
+            if ("PENDING".equals(status) || "APPROVED".equals(status)) {
+                throw new IllegalStateException("APPLICATION_ALREADY_EXISTS");
+            }
+            if (existing.getResubmitCount() >= 3) {
+                throw new IllegalStateException("RESUBMIT_LIMIT_EXCEEDED");
+            }
+        });
+
+        // Kiểm tra CCCD bị blacklist
+        if (blacklistRepository.existsByTypeAndValue("CCCD", req.getIdNumber())) {
+            throw new IllegalStateException("ID_NUMBER_BLACKLISTED");
+        }
+        if (req.getTaxCode() != null && blacklistRepository.existsByTypeAndValue("TAX_CODE", req.getTaxCode())) {
+            throw new IllegalStateException("TAX_CODE_BLACKLISTED");
+        }
+
+        // So sánh sau khi chuẩn hoá: bỏ dấu, viết hoa, bỏ khoảng trắng thừa
+        boolean bankNameMatch = normalize(req.getFullName()).equals(normalize(req.getBankHolder()));
+
+        // Tính ocrMatch server-side từ kết quả OCR do client gửi lại
+        Boolean ocrMatch = null;
+        if (req.getOcrFullName() != null && !req.getOcrFullName().isBlank()) {
+            ocrMatch = normalize(req.getFullName()).equals(normalize(req.getOcrFullName()));
+        }
+
+        SellerApplication existing = applicationRepository.findByUserId(userId).orElse(null);
+
+        SellerApplication application;
+        if (existing != null) {
+            // Resubmit — cập nhật đơn cũ
+            existing.setStatus("PENDING");
+            existing.setShopName(req.getShopName());
+            existing.setShopDescription(req.getShopDescription());
+            existing.setMainCategory(req.getMainCategory());
+            existing.setWarehouseAddress(req.getWarehouseAddress());
+            existing.setAccountType(req.getAccountType());
+            existing.setFullName(req.getFullName());
+            existing.setIdNumber(req.getIdNumber());
+            existing.setIdFrontUrl(req.getIdFrontUrl());
+            existing.setIdBackUrl(req.getIdBackUrl());
+            existing.setSelfieUrl(req.getSelfieUrl());
+            existing.setDateOfBirth(req.getDateOfBirth());
+            existing.setPermanentAddress(req.getPermanentAddress());
+            existing.setBusinessName(req.getBusinessName());
+            existing.setTaxCode(req.getTaxCode());
+            existing.setBusinessLicenseUrl(req.getBusinessLicenseUrl());
+            existing.setBankName(req.getBankName());
+            existing.setBankAccount(req.getBankAccount());
+            existing.setBankHolder(req.getBankHolder());
+            existing.setBankBranch(req.getBankBranch());
+            existing.setBankNameMatch(bankNameMatch);
+            existing.setOcrMatch(ocrMatch);
+            existing.setOcrFullName(req.getOcrFullName());
+            existing.setOcrIdNumber(req.getOcrIdNumber());
+            existing.setRejectionReason(null);
+            existing.setResubmitCount(existing.getResubmitCount() + 1);
+            application = applicationRepository.save(existing);
+        } else {
+            application = applicationRepository.save(SellerApplication.builder()
+                    .userId(userId)
+                    .status("PENDING")
+                    .shopName(req.getShopName())
+                    .shopDescription(req.getShopDescription())
+                    .mainCategory(req.getMainCategory())
+                    .warehouseAddress(req.getWarehouseAddress())
+                    .accountType(req.getAccountType())
+                    .fullName(req.getFullName())
+                    .idNumber(req.getIdNumber())
+                    .idFrontUrl(req.getIdFrontUrl())
+                    .idBackUrl(req.getIdBackUrl())
+                    .selfieUrl(req.getSelfieUrl())
+                    .dateOfBirth(req.getDateOfBirth())
+                    .permanentAddress(req.getPermanentAddress())
+                    .businessName(req.getBusinessName())
+                    .taxCode(req.getTaxCode())
+                    .businessLicenseUrl(req.getBusinessLicenseUrl())
+                    .bankName(req.getBankName())
+                    .bankAccount(req.getBankAccount())
+                    .bankHolder(req.getBankHolder())
+                    .bankBranch(req.getBankBranch())
+                    .bankNameMatch(bankNameMatch)
+                    .ocrFullName(req.getOcrFullName())
+                    .ocrIdNumber(req.getOcrIdNumber())
+                    .ocrMatch(ocrMatch)
+                    .submittedIp(clientIp)
+                    .build());
+        }
+
+        log.info("[SELLER_APP] userId={} submitted application id={}", userId, application.getId());
+        return toResponse(application);
+    }
+
+    @Override
+    public SellerApplicationResponse getMyApplication(String userId) {
+        SellerApplication app = applicationRepository.findByUserId(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("No application found for user: " + userId));
+        return toResponse(app);
+    }
+
+    // Chuẩn hoá tên: bỏ dấu tiếng Việt, viết hoa, bỏ khoảng trắng thừa
+    // "Bùi Mạnh Hiếu" → "BUI MANH HIEU", "BUI MANH HIEU" → "BUI MANH HIEU"
+    private String normalize(String s) {
+        if (s == null) return "";
+        String replaced = s.trim()
+                .replace('đ', 'd').replace('Đ', 'D');
+        String decomposed = Normalizer.normalize(replaced, Normalizer.Form.NFD);
+        return decomposed.replaceAll("\\p{InCombiningDiacriticalMarks}", "")
+                .replaceAll("\\s+", " ")
+                .toUpperCase();
+    }
+
+    private SellerApplicationResponse toResponse(SellerApplication app) {
+        return SellerApplicationResponse.builder()
+                .id(app.getId())
+                .userId(app.getUserId())
+                .status(app.getStatus())
+                .shopName(app.getShopName())
+                .shopDescription(app.getShopDescription())
+                .mainCategory(app.getMainCategory())
+                .warehouseAddress(app.getWarehouseAddress())
+                .accountType(app.getAccountType())
+                .fullName(app.getFullName())
+                .idNumber(app.getIdNumber())
+                .idFrontUrl(app.getIdFrontUrl())
+                .idBackUrl(app.getIdBackUrl())
+                .selfieUrl(app.getSelfieUrl())
+                .taxCode(app.getTaxCode())
+                .bankName(app.getBankName())
+                .bankAccount(app.getBankAccount())
+                .bankHolder(app.getBankHolder())
+                .bankBranch(app.getBankBranch())
+                .bankNameMatch(app.getBankNameMatch())
+                .ocrMatch(app.getOcrMatch())
+                .ocrFullName(app.getOcrFullName())
+                .ocrIdNumber(app.getOcrIdNumber())
+                .rejectionReason(app.getRejectionReason())
+                .resubmitCount(app.getResubmitCount())
+                .createdAt(app.getCreatedAt())
+                .updatedAt(app.getUpdatedAt())
+                .build();
+    }
+}

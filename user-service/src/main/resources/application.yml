@@ -9,12 +9,11 @@ spring:
   servlet:
     multipart:
       enabled: true
-      resolve-lazily: true
       max-file-size: 10MB
       max-request-size: 10MB
 
   datasource:
-    url: jdbc:postgresql://${POSTGRES_HOST:postgres}:5432/${DB_NAME:ecommerce}
+    url: jdbc:postgresql://${POSTGRES_HOST:postgres}:5432/${DB_NAME:user_db}
     username: ${POSTGRES_USER:postgres}
     password: ${POSTGRES_PASSWORD:root}
     driver-class-name: org.postgresql.Driver
@@ -22,16 +21,41 @@ spring:
   jpa:
     hibernate:
       ddl-auto: update
-    show-sql: true
+    show-sql: false
     properties:
       hibernate:
         format_sql: true
         dialect: org.hibernate.dialect.PostgreSQLDialect
 
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:kafka:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+
+  mail:
+    host: ${MAIL_HOST:smtp.gmail.com}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
+
+fpt:
+  ai:
+    api-key: ${FPT_AI_API_KEY:}
+
+services:
+  auth-url: http://${AUTH_SERVICE_URL:auth-service:8081}
+
 aws:
-  region: us-east-1
+  region: ap-southeast-2
   s3:
-    bucket: qhuy-bucket-tuan10
+    bucket: ecommerce-pool
   access-key: ${AWS_ACCESS_KEY}
   secret-key: ${AWS_SECRET_KEY}
 

@@ -15,8 +15,13 @@ public class AddressRequest {
     private String phone;
     private String province;
     private String district;
+    private String ward;
     private String street;
 
     @JsonProperty("default")
     private Boolean isDefault;
+
+    private Integer ghnProvinceId;
+    private Integer ghnDistrictId;
+    private String ghnWardCode;
 }

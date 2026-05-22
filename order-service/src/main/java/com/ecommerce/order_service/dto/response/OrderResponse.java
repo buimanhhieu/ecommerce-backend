@@ -17,7 +17,22 @@ public class OrderResponse {
 
     private Double totalPrice;
 
+    private String voucherId;
+
+    private Double discountAmount;
+
+    private Double shippingFee;
+
     private String status;
+
+    private String paymentMethod;
+    
+    private String paymentStatus;
+
+    private String trackingNumber;
+    private String shippingProvider;
+    private java.time.LocalDate estimatedDeliveryDate;
+    private LocalDateTime deliveredAt;
 
     private ShippingAddressResponse shippingAddress;
 

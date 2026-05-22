@@ -12,9 +12,15 @@ public class CartItemRequest {
 
     private String variantId;
 
+    private String variantName;
+
     @Min(1)
     private Integer quantity;
 
     @NotNull
     private Double price;
+
+    private String name;
+    private String image;
+    private String sellerId;
 }

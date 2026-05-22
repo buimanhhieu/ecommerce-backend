@@ -15,11 +15,40 @@ spring:
   jpa:
     hibernate:
       ddl-auto: update
-    show-sql: true
+    show-sql: false
     properties:
       hibernate:
-        format_sql: true
         dialect: org.hibernate.dialect.PostgreSQLDialect
+
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:kafka:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+
+services:
+  cart-url: http://${CART_SERVICE_URL:cart-service:8084}
+  product-url: http://${PRODUCT_SERVICE_URL:product-service:8083}
+  user-url: http://${USER_SERVICE_URL:user-service:8082}
+
+ghn:
+  base-url: ${GHN_BASE_URL:https://dev-online-gateway.ghn.vn}
+  token: ${GHN_TOKEN:c518-c4bb-11ea-be3a-f636b1deefb9}
+  shop-id: ${GHN_SHOP_ID:885}
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      productService:
+        slidingWindowSize: 10
+        failureRateThreshold: 50
+        waitDurationInOpenState: 10s
+        permittedNumberOfCallsInHalfOpenState: 3
+      cartService:
+        slidingWindowSize: 5
+        failureRateThreshold: 60
+        waitDurationInOpenState: 10s
+        permittedNumberOfCallsInHalfOpenState: 2
 
 logging:
   level:

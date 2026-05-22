@@ -91,25 +91,33 @@ const sendMessage = async (req, res) => {
       const io = getIO();
       const conversationId = req.params.id;
 
-      // Push message to conversation room (clients already in the chat)
-      io.to(conversationId).emit("new_message", { message });
-
-      // Push notification to recipient's personal room
       const recipientId =
         req.userId === conversation.userId
           ? conversation.sellerId
           : conversation.userId;
 
-      io.to(`user:${recipientId}`).emit("new_notification", {
+      // The message payload includes conversationId so the frontend can route it correctly
+      const payload = { message: { ...message, conversationId } };
+
+      // 1. Push to conversation room (both users who have opened this chat)
+      io.to(conversationId).emit('new_message', payload);
+
+      // 2. Push to each participant's personal room so they receive it
+      //    even when they're viewing a different conversation or the chat list.
+      io.to(`user:${req.userId}`).emit('new_message', payload);
+      io.to(`user:${recipientId}`).emit('new_message', payload);
+
+      // 3. Push new_notification to recipient for unread badge
+      io.to(`user:${recipientId}`).emit('new_notification', {
         conversationId,
         fromUserId: req.userId,
         fromRole: req.userRole,
-        preview: typeof content === "string" ? content.substring(0, 50) : "",
-        type: type || "TEXT",
+        preview: typeof content === 'string' ? content.substring(0, 50) : '',
+        type: type || 'TEXT',
         timestamp: message.createdAt,
       });
-    } catch (_) {
-      // WebSocket not available (e.g. during tests) — REST response still succeeds
+    } catch (e) {
+      console.error('[CHAT] sendMessage emit error:', e?.message);
     }
 
     res.status(201).json({ success: true, data: message });
@@ -127,6 +135,67 @@ const markAsRead = async (req, res) => {
   }
 };
 
+const recallMessage = async (req, res) => {
+  try {
+    const { id: conversationId, msgId } = req.params;
+    const result = await chatService.recallMessage(conversationId, msgId, req.userId);
+    if (!result) return res.status(404).json({ success: false, error: "Message not found" });
+
+    // Broadcast to conversation room
+    try {
+      const io = getIO();
+      io.to(conversationId).emit("message_recalled", { conversationId, messageId: msgId });
+    } catch (_) {}
+
+    res.json({ success: true, data: result });
+  } catch (err) {
+    res.status(err.message === "Access denied" ? 403 : 500).json({ success: false, error: err.message });
+  }
+};
+
+const deleteConversation = async (req, res) => {
+  try {
+    const { id } = req.params;
+    await chatService.deleteConversation(id, req.userId);
+    res.json({ success: true, message: 'Deleted' });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+};
+
+const deleteMessage = async (req, res) => {
+  try {
+    const { id: conversationId, msgId } = req.params;
+    const result = await chatService.deleteMessage(conversationId, msgId, req.userId);
+    if (!result) return res.status(404).json({ success: false, error: 'Message not found' });
+    res.json({ success: true, data: result });
+  } catch (err) {
+    const status = err.message === 'Access denied' ? 403 : 500;
+    res.status(status).json({ success: false, error: err.message });
+  }
+};
+
+const addReaction = async (req, res) => {
+  try {
+    const { id: conversationId, msgId } = req.params;
+    const { emoji } = req.body;
+    if (!emoji) return res.status(400).json({ success: false, error: "emoji is required" });
+
+    const result = await chatService.addReaction(conversationId, msgId, emoji, req.userId);
+    if (!result) return res.status(404).json({ success: false, error: "Message not found" });
+
+    // Broadcast to conversation room
+    try {
+      const io = getIO();
+      io.to(conversationId).emit("reaction_updated", { conversationId, messageId: msgId, reactions: result.reactions });
+    } catch (_) {}
+
+    res.json({ success: true, data: result });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+};
+
 module.exports = {
   createConversation,
   getConversations,
@@ -134,4 +203,8 @@ module.exports = {
   getMessages,
   sendMessage,
   markAsRead,
+  recallMessage,
+  deleteMessage,
+  deleteConversation,
+  addReaction,
 };

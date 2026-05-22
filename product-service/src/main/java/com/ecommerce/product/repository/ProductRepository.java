@@ -2,8 +2,11 @@ package com.ecommerce.product.repository;
 
 import com.ecommerce.product.entity.Product;
 import com.ecommerce.product.entity.ProductStatus;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -11,6 +14,7 @@ import org.springframework.stereotype.Repository;
 import org.springframework.data.domain.Pageable;
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Optional;
 
 @Repository
 public interface ProductRepository extends JpaRepository<Product, String> {
@@ -20,6 +24,11 @@ public interface ProductRepository extends JpaRepository<Product, String> {
 
     // 2. Tìm tất cả sản phẩm của 1 Shop (Người bán)
     List<Product> findBySellerId(String sellerId);
+
+    // Lấy product với Pessimistic Write Lock — dùng khi update rating để tránh race condition
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT p FROM Product p WHERE p.id = :id")
+    Optional<Product> findByIdWithLock(@Param("id") String id);
 
     // 3. Tìm sản phẩm theo tên (Search Product) - Có phân biệt trạng thái ACTIVE
     List<Product> findByNameContainingIgnoreCaseAndStatus(String keyword, ProductStatus status);
@@ -33,9 +42,17 @@ public interface ProductRepository extends JpaRepository<Product, String> {
     Page<Product> findByNameContainingIgnoreCaseAndStatus(String keyword, ProductStatus status, Pageable pageable);
 
     // 6. Lọc sản phẩm theo Danh mục + Khoảng giá min/max + Trạng thái ACTIVE (Có phân trang)
-        @Query("SELECT p FROM Product p WHERE " +
+    // JOIN FETCH p.category để tránh N+1 query khi mapToProductResponse gọi product.getCategory().getName()
+    @Query(value = "SELECT p FROM Product p JOIN FETCH p.category c WHERE " +
            "(COALESCE(:keyword, '') = '' OR UPPER(p.name) LIKE UPPER(CONCAT('%', :keyword, '%'))) AND " +
-           "(COALESCE(:categoryId, '') = '' OR p.category.id = :categoryId) AND " +
+           "(COALESCE(:categoryId, '') = '' OR c.id = :categoryId) AND " +
+           "(COALESCE(:sellerId, '') = '' OR p.sellerId = :sellerId) AND " +
+           "(:minPrice IS NULL OR p.price >= :minPrice) AND " +
+           "(:maxPrice IS NULL OR p.price <= :maxPrice) AND " +
+           "p.status = :status",
+           countQuery = "SELECT COUNT(p) FROM Product p JOIN p.category c WHERE " +
+           "(COALESCE(:keyword, '') = '' OR UPPER(p.name) LIKE UPPER(CONCAT('%', :keyword, '%'))) AND " +
+           "(COALESCE(:categoryId, '') = '' OR c.id = :categoryId) AND " +
            "(COALESCE(:sellerId, '') = '' OR p.sellerId = :sellerId) AND " +
            "(:minPrice IS NULL OR p.price >= :minPrice) AND " +
            "(:maxPrice IS NULL OR p.price <= :maxPrice) AND " +
@@ -50,4 +67,34 @@ public interface ProductRepository extends JpaRepository<Product, String> {
             Pageable pageable
     );
 
+    @Modifying
+    @Query("UPDATE Product p SET p.stock = p.stock - :qty, p.soldCount = p.soldCount + :qty WHERE p.id = :id AND p.stock >= :qty")
+    int decrementStockAtomic(@Param("id") String id, @Param("qty") int qty);
+
+    @Modifying
+    @Query("UPDATE Product p SET p.soldCount = p.soldCount + :qty WHERE p.id = :id")
+    int incrementSoldCount(@Param("id") String id, @Param("qty") int qty);
+
+    // Admin: list tất cả sản phẩm bất kể status, hỗ trợ filter
+    @Query(value = "SELECT p FROM Product p JOIN FETCH p.category c WHERE " +
+           "(COALESCE(:keyword, '') = '' OR UPPER(p.name) LIKE UPPER(CONCAT('%', :keyword, '%'))) AND " +
+           "(COALESCE(:categoryId, '') = '' OR c.id = :categoryId) AND " +
+           "(COALESCE(:sellerId, '') = '' OR p.sellerId = :sellerId) AND " +
+           "(:status IS NULL OR p.status = :status)",
+           countQuery = "SELECT COUNT(p) FROM Product p JOIN p.category c WHERE " +
+           "(COALESCE(:keyword, '') = '' OR UPPER(p.name) LIKE UPPER(CONCAT('%', :keyword, '%'))) AND " +
+           "(COALESCE(:categoryId, '') = '' OR c.id = :categoryId) AND " +
+           "(COALESCE(:sellerId, '') = '' OR p.sellerId = :sellerId) AND " +
+           "(:status IS NULL OR p.status = :status)")
+    Page<Product> adminSearchProducts(
+            @Param("keyword") String keyword,
+            @Param("categoryId") String categoryId,
+            @Param("sellerId") String sellerId,
+            @Param("status") ProductStatus status,
+            Pageable pageable
+    );
+
+    long countByStatus(ProductStatus status);
+
+    long countByCreatedAtAfter(java.time.LocalDate since);
 }

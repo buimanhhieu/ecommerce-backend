@@ -27,6 +27,9 @@ public class Category {
     @Column(name = "parent_id", length = 36)
     private String parentId;
 
+    @Column(name = "image_url", columnDefinition = "TEXT")
+    private String imageUrl;
+
     @CreationTimestamp
     @Column(name = "created_at", updatable = true)
     private LocalDate createdAt;

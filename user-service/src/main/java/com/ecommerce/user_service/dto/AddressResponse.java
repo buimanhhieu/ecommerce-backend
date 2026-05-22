@@ -11,13 +11,18 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 @AllArgsConstructor
 public class AddressResponse {
-    private Long id;
+    private String id;
     private String receiverName;
     private String phone;
     private String province;
     private String district;
+    private String ward;
     private String street;
 
     @JsonProperty("default")
     private Boolean isDefault;
+
+    private Integer ghnProvinceId;
+    private Integer ghnDistrictId;
+    private String ghnWardCode;
 }

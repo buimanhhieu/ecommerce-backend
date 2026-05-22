@@ -26,7 +26,13 @@ public class ProductVariant {
     private Product product;
 
     @Column(nullable = false, length = 100)
-    private String name; // VD: Đỏ, Xanh lá, Size M
+    private String name; // Nhãn gộp: "{color} {size}" — giữ cho tương thích ngược
+
+    @Column(length = 60)
+    private String color;
+
+    @Column(length = 30)
+    private String size;
 
     @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal price; // Giá riêng cho biến thể này (có thể chênh lệch với giá gốc)

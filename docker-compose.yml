@@ -1,11 +1,26 @@
 version: "3.8"
 
+x-default-logging: &default-logging
+  logging:
+    driver: "json-file"
+    options:
+      max-size: "10m"
+      max-file: "3"
+
 services:
 
   postgres:
-    image: postgres:15
+    <<: *default-logging
+    image: pgvector/pgvector:pg15
     container_name: ecommerce-postgres
-
+    command:
+      - postgres
+      - -c
+      - max_wal_size=512MB
+      - -c
+      - min_wal_size=80MB
+      - -c
+      - wal_keep_size=128MB
     environment:
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_USER: postgres
@@ -18,6 +33,7 @@ services:
       - postgres_data:/var/lib/postgresql/data
 
   redis:
+    <<: *default-logging
     image: redis:7
     container_name: ecommerce-redis
     networks:
@@ -26,13 +42,17 @@ services:
       - "6379:6379"
 
   zookeeper:
+    <<: *default-logging
     image: confluentinc/cp-zookeeper:7.3.0
     networks:
       - app-network
     environment:
       ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_AUTOPURGE_PURGE_INTERVAL: 1
+      ZOOKEEPER_AUTOPURGE_SNAP_RETAIN_COUNT: 3
 
   kafka:
+    <<: *default-logging
     image: confluentinc/cp-kafka:7.3.0
     networks:
       - app-network
@@ -46,8 +66,13 @@ services:
       KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
       KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_LOG_RETENTION_HOURS: 72
+      KAFKA_LOG_RETENTION_BYTES: 1073741824
+      KAFKA_LOG_SEGMENT_BYTES: 268435456
+      KAFKA_LOG_RETENTION_CHECK_INTERVAL_MS: 300000
 
   gateway-service:
+    <<: *default-logging
     build: ./gateway-service
     networks:
       - app-network
@@ -68,6 +93,7 @@ services:
 
 
   auth-service:
+    <<: *default-logging
     build: ./auth-service
     container_name: auth-service
     env_file:
@@ -79,10 +105,11 @@ services:
     environment:
       - POSTGRES_HOST=postgres
       - REDIS_HOST=redis
-      - DB_NAME=ecommerce
+      - DB_NAME=user_db
 
 
   user-service:
+    <<: *default-logging
     build: ./user-service
     container_name: user-service
     env_file:
@@ -97,13 +124,14 @@ services:
     environment:
       - POSTGRES_HOST=postgres
       - REDIS_HOST=redis
-      - DB_NAME=ecommerce
+      - DB_NAME=user_db
       - AWS_ACCESS_KEY=${AWS_ACCESS_KEY_ID}
       - AWS_SECRET_KEY=${AWS_SECRET_ACCESS_KEY}
-      - AWS_REGION=us-east-1
+      - AWS_REGION=ap-southeast-2
 
 
   product-service:
+    <<: *default-logging
     build: ./product-service
     container_name: product-service
     networks:
@@ -122,6 +150,7 @@ services:
       - AWS_REGION=ap-southeast-1
 
   cart-service:
+    <<: *default-logging
     build: ./cart-service
     env_file:
       - .env
@@ -129,19 +158,24 @@ services:
       - app-network
     ports:
       - "8084:8084"
+    environment:
+      - DB_NAME=cart_db
 
   order-service:
+    <<: *default-logging
     build: ./order-service
     env_file:
       - .env
     environment:
       - DB_NAME=order_db
+      - KAFKA_BOOTSTRAP_SERVERS=kafka:29092
     networks:
       - app-network
     ports:
       - "8085:8085"
 
   payment-service:
+    <<: *default-logging
     build: ./payment-service
     env_file:
       - .env
@@ -149,8 +183,13 @@ services:
       - app-network
     ports:
       - "8086:8086"
+    environment:
+      - ORDER_SERVICE_URL=http://order-service:8085
+      - STRIPE_SECRET_KEY=${STRIPE_SECRET_KEY}
+      - STRIPE_WEBHOOK_SECRET=${STRIPE_WEBHOOK_SECRET}
 
   notification-service:
+    <<: *default-logging
     build: ./notification-service
     env_file:
       - .env
@@ -160,6 +199,7 @@ services:
       - "8087:8087"
 
   chat-service:
+    <<: *default-logging
     build: ./chat-service
     container_name: chat-service
     networks:
@@ -175,11 +215,31 @@ services:
       - AWS_REGION=ap-southeast-2
       - DYNAMODB_TABLE_CONVERSATIONS=chat_conversations
       - DYNAMODB_TABLE_MESSAGES=chat_messages
+      - DYNAMODB_TABLE_GROUPS=chat_groups
+      - DYNAMODB_TABLE_GROUP_MEMBERS=chat_group_members
+      - DYNAMODB_TABLE_GROUP_MESSAGES=chat_group_messages
+      - DYNAMODB_TABLE_GROUP_PINS=chat_group_pins
+      - DYNAMODB_TABLE_POLLS=chat_polls
+      - DYNAMODB_TABLE_POLL_VOTES=chat_poll_votes
+      - DYNAMODB_TABLE_REMINDERS=chat_reminders
       - S3_BUCKET_CHAT=ecommerce-chat-service
       - KAFKA_SERVER=kafka:29092
       - PORT=8088
     depends_on:
       - kafka
+
+  ai-service:
+    <<: *default-logging
+    build: ./ai-service
+    env_file:
+      - .env
+    networks:
+      - app-network
+    ports:
+      - "8089:8089"
+    depends_on:
+      - postgres
+      - redis
 
 networks:
   app-network:

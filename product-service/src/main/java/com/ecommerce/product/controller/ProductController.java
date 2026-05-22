@@ -3,18 +3,22 @@ package com.ecommerce.product.controller;
 import com.ecommerce.product.dto.request.ProductCreateRequest;
 import com.ecommerce.product.dto.request.ProductUpdateRequest;
 import com.ecommerce.product.dto.response.ProductResponse;
+import com.ecommerce.product.entity.ProductStatus;
+import com.ecommerce.product.repository.ProductRepository;
 import com.ecommerce.product.service.ProductService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/products")
@@ -22,6 +26,17 @@ import java.util.List;
 public class ProductController {
 
     private final ProductService productService;
+    private final ProductRepository productRepository;
+
+    @GetMapping("/admin/stats")
+    public ResponseEntity<Map<String, Object>> getAdminStats() {
+        return ResponseEntity.ok(Map.of(
+                "totalProducts",    productRepository.count(),
+                "activeProducts",   productRepository.countByStatus(ProductStatus.ACTIVE),
+                "disabledProducts", productRepository.countByStatus(ProductStatus.DISABLED),
+                "newProductsToday", productRepository.countByCreatedAtAfter(LocalDate.now().minusDays(1))
+        ));
+    }
 
     /**
      * POST /api/products
@@ -33,7 +48,7 @@ public class ProductController {
             @RequestHeader(value = "X-User-Id", required = false) String sellerId) {
 
         if (sellerId == null || sellerId.isEmpty()) {
-            sellerId = "DEFAULT_SELLER_ID_FOR_TESTING";
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         }
 
         ProductResponse response = productService.createProduct(request, sellerId);
@@ -51,7 +66,7 @@ public class ProductController {
             @RequestHeader(value = "X-User-Id", required = false) String sellerId) {
 
         if (sellerId == null || sellerId.isEmpty()) {
-            sellerId = "DEFAULT_SELLER_ID_FOR_TESTING";
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         }
 
         List<String> imageUrls = productService.uploadProductImages(productId, files, sellerId);
@@ -68,7 +83,7 @@ public class ProductController {
             @RequestHeader(value = "X-User-Id", required = false) String sellerId) {
 
         if (sellerId == null || sellerId.isEmpty()) {
-            sellerId = "DEFAULT_SELLER_ID_FOR_TESTING";
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         }
 
         productService.deleteProduct(productId, sellerId);
@@ -91,19 +106,37 @@ public class ProductController {
      * URL Ví dụ: GET /api/products?keyword=iphone&categoryId=88&sellerId=seller-123&minPrice=100&page=0&size=20
      */
     @GetMapping
-    public ResponseEntity<Page<ProductResponse>> getProducts(
+    public ResponseEntity<java.util.Map<String, Object>> getProducts(
             @RequestParam(value = "keyword", required = false) String keyword,
             @RequestParam(value = "categoryId", required = false) String categoryId,
             @RequestParam(value = "sellerId", required = false) String sellerId,
             @RequestParam(value = "minPrice", required = false) Double minPrice,
             @RequestParam(value = "maxPrice", required = false) Double maxPrice,
+            @RequestParam(value = "sort", required = false) String sort,
             @RequestParam(value = "page", defaultValue = "0") int page,
             @RequestParam(value = "size", defaultValue = "20") int size) {
 
-        Pageable pageable = PageRequest.of(page, size);
+        Sort springSort = switch (sort != null ? sort : "") {
+            case "price_asc"  -> Sort.by(Sort.Direction.ASC,  "price");
+            case "price_desc" -> Sort.by(Sort.Direction.DESC, "price");
+            case "newest"     -> Sort.by(Sort.Direction.DESC, "createdAt");
+            default           -> Sort.unsorted();
+        };
+        Pageable pageable = PageRequest.of(page, size, springSort);
 
-        Page<ProductResponse> products = productService.filterAndSearchProducts(keyword, categoryId, sellerId, minPrice, maxPrice, pageable);
-        return ResponseEntity.ok(products);
+        org.springframework.data.domain.Page<ProductResponse> products =
+                productService.filterAndSearchProducts(keyword, categoryId, sellerId, minPrice, maxPrice, pageable);
+
+        java.util.Map<String, Object> body = new java.util.LinkedHashMap<>();
+        body.put("content", products.getContent());
+        body.put("totalElements", products.getTotalElements());
+        body.put("totalPages", products.getTotalPages());
+        body.put("size", products.getSize());
+        body.put("number", products.getNumber());
+        body.put("first", products.isFirst());
+        body.put("last", products.isLast());
+        body.put("empty", products.isEmpty());
+        return ResponseEntity.ok(body);
     }
 
     /**
@@ -115,7 +148,9 @@ public class ProductController {
             @PathVariable("id") String productId,
             @RequestBody ProductUpdateRequest request,
             @RequestHeader(value = "X-User-Id", required = false) String sellerId) {
-        if (sellerId == null || sellerId.isEmpty()) sellerId = "DEFAULT_SELLER";
+        if (sellerId == null || sellerId.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
         return ResponseEntity.ok(productService.updateProduct(productId, request, sellerId));
     }
 
@@ -128,7 +163,9 @@ public class ProductController {
             @PathVariable("id") String productId,
             @Valid @RequestBody com.ecommerce.product.dto.request.VariantRequest request,
             @RequestHeader(value = "X-User-Id", required = false) String sellerId) {
-        if (sellerId == null || sellerId.isEmpty()) sellerId = "DEFAULT_SELLER";
+        if (sellerId == null || sellerId.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
         productService.createVariant(productId, request, sellerId);
         return new ResponseEntity<>("Thêm phân loại thành công!", HttpStatus.CREATED);
     }
@@ -142,7 +179,9 @@ public class ProductController {
             @PathVariable("id") String productId,
             @Valid @RequestBody com.ecommerce.product.dto.request.ReviewRequest request,
             @RequestHeader(value = "X-User-Id", required = false) String userId) {
-        if (userId == null || userId.isEmpty()) userId = "DEFAULT_USER_ID";
+        if (userId == null || userId.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
         productService.createReview(productId, request, userId);
         return new ResponseEntity<>("Cám ơn bạn đã nhận xét!", HttpStatus.CREATED);
     }
@@ -154,6 +193,29 @@ public class ProductController {
     @GetMapping("/{id}/reviews")
     public ResponseEntity<List<com.ecommerce.product.dto.response.ReviewResponse>> getProductReviews(@PathVariable("id") String productId) {
         return ResponseEntity.ok(productService.getReviewsByProductId(productId));
+    }
+
+    /**
+     * POST /api/products/{id}/decrement-stock
+     * Internal endpoint — chỉ gọi từ order-service để trừ tồn kho khi có đơn hàng
+     */
+    @PostMapping("/{id}/decrement-stock")
+    public ResponseEntity<Void> decrementStock(
+            @PathVariable("id") String productId,
+            @RequestParam(value = "variantId", required = false) String variantId,
+            @RequestParam("quantity") int quantity) {
+        productService.decrementStock(productId, variantId, quantity);
+        return ResponseEntity.ok().build();
+    }
+
+    /**
+     * POST /api/products/check-stock
+     * Internal endpoint — kiểm tra tồn kho cho danh sách sản phẩm trước khi tạo đơn
+     */
+    @PostMapping("/check-stock")
+    public ResponseEntity<com.ecommerce.product.dto.response.StockCheckResponse> checkStock(
+            @RequestBody com.ecommerce.product.dto.request.StockCheckRequest request) {
+        return ResponseEntity.ok(productService.checkStock(request));
     }
 
 }
