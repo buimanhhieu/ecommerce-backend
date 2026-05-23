@@ -32,4 +32,31 @@ const publishNewMessage = async ({ toUserId, fromUserId, conversationId, preview
   }
 };
 
-module.exports = { publishNewMessage };
+const publishReportCreated = async (report) => {
+  try {
+    await connectProducer();
+    const event = {
+      event: 'REPORT_CREATED',
+      reportId: report.reportId,
+      reporterId: report.reporterId,
+      reportedUserId: report.reportedUserId,
+      conversationId: report.conversationId,
+      reason: report.reason,
+      timestamp: Date.now(),
+    };
+    await producer.send({
+      topic: 'chat.report.created',
+      messages: [
+        {
+          key: report.reportId,
+          value: JSON.stringify(event),
+        },
+      ],
+    });
+    console.log(`Kafka event sent to chat.report.created:`, event.event);
+  } catch (err) {
+    console.error('Failed to publish Kafka event for report creation:', err.message);
+  }
+};
+
+module.exports = { publishNewMessage, publishReportCreated };
