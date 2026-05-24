@@ -106,6 +106,12 @@ public class OrderController {
         return orderService.getTopProducts(sellerId, limit);
     }
 
+    @GetMapping("/seller/trends")
+    public SellerTrendsResponse getSellerTrends(
+            @RequestHeader(value = "X-User-Id") String sellerId) {
+        return orderService.getSellerTrends(sellerId);
+    }
+
     @GetMapping("/{id}")
     public OrderResponse getById(@PathVariable String id) {
         return orderService.getById(id);

@@ -361,6 +361,60 @@ public class OrderServiceImpl implements OrderService {
     }
 
     @Override
+    public SellerTrendsResponse getSellerTrends(String sellerId) {
+        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime start7d = now.minusDays(7);
+        LocalDateTime start14d = now.minusDays(14);
+
+        // Aggregate metrics
+        List<Object[]> aggList = repository.sellerTrendsAggregate(sellerId, start7d, start14d);
+        Object[] agg = aggList.isEmpty()
+                ? new Object[]{0.0, 0.0, 0L, 0L, 0L, 0L}
+                : aggList.get(0);
+
+        double rev7d = agg[0] instanceof Number n ? n.doubleValue() : 0.0;
+        double revPrev7d = agg[1] instanceof Number n ? n.doubleValue() : 0.0;
+        long orders7d = agg[2] instanceof Number n ? n.longValue() : 0L;
+        long ordersPrev7d = agg[3] instanceof Number n ? n.longValue() : 0L;
+        long cancelled7d = agg[4] instanceof Number n ? n.longValue() : 0L;
+        long cancelledPrev7d = agg[5] instanceof Number n ? n.longValue() : 0L;
+
+        // Daily trend last 14 days — reuse existing query
+        List<RevenueDataPointResponse> daily = new ArrayList<>();
+        for (Object[] row : repository.revenueByDay(sellerId, start14d)) {
+            daily.add(RevenueDataPointResponse.builder()
+                    .label(row[0] != null ? row[0].toString() : "")
+                    .revenue(row[1] instanceof Number ? ((Number) row[1]).doubleValue() : 0)
+                    .orders(row[2] instanceof Number ? ((Number) row[2]).longValue() : 0)
+                    .build());
+        }
+
+        // Top movers
+        List<TrendingProductResponse> movers = new ArrayList<>();
+        for (Object[] row : repository.sellerTopMovers(sellerId, start7d, start14d, 10)) {
+            movers.add(TrendingProductResponse.builder()
+                    .productId(row[0] != null ? row[0].toString() : "")
+                    .productName(row[1] != null ? row[1].toString() : "")
+                    .productImage(row[2] != null ? row[2].toString() : null)
+                    .revenueLast7d(row[3] instanceof Number ? ((Number) row[3]).doubleValue() : 0)
+                    .revenuePrev7d(row[4] instanceof Number ? ((Number) row[4]).doubleValue() : 0)
+                    .soldLast7d(row[5] instanceof Number ? ((Number) row[5]).longValue() : 0)
+                    .build());
+        }
+
+        return SellerTrendsResponse.builder()
+                .revenueLast7d(rev7d)
+                .revenuePrev7d(revPrev7d)
+                .ordersLast7d(orders7d)
+                .ordersPrev7d(ordersPrev7d)
+                .cancelledLast7d(cancelled7d)
+                .cancelledPrev7d(cancelledPrev7d)
+                .dailyTrend(daily)
+                .topMovers(movers)
+                .build();
+    }
+
+    @Override
     public List<TopProductResponse> getTopProducts(String sellerId, int limit) {
         List<Object[]> rows = repository.topProducts(sellerId, limit);
         List<TopProductResponse> result = new ArrayList<>();

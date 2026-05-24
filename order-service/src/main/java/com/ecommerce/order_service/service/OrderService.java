@@ -38,4 +38,6 @@ public interface OrderService {
     List<RevenueDataPointResponse> getSellerRevenue(String sellerId, String range);
 
     List<TopProductResponse> getTopProducts(String sellerId, int limit);
+
+    SellerTrendsResponse getSellerTrends(String sellerId);
 }

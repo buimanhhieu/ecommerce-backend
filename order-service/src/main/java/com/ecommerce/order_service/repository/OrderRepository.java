@@ -109,6 +109,51 @@ public interface OrderRepository extends JpaRepository<Order, String> {
         """, nativeQuery = true)
     List<Object[]> topProducts(@Param("sellerId") String sellerId, @Param("limit") int limit);
 
+    // Seller trends: aggregate 7d vs prev 7d
+    // Trả về [rev_7d, rev_prev7d, orders_7d, orders_prev7d, cancelled_7d, cancelled_prev7d]
+    @Query(value = """
+        SELECT
+            COALESCE(SUM(CASE WHEN o.created_at >= :start7d AND o.status != 'CANCELLED' THEN oi.subtotal ELSE 0 END), 0) AS rev_7d,
+            COALESCE(SUM(CASE WHEN o.created_at >= :start14d AND o.created_at < :start7d AND o.status != 'CANCELLED' THEN oi.subtotal ELSE 0 END), 0) AS rev_prev7d,
+            COUNT(DISTINCT CASE WHEN o.created_at >= :start7d AND o.status != 'CANCELLED' THEN o.id END) AS orders_7d,
+            COUNT(DISTINCT CASE WHEN o.created_at >= :start14d AND o.created_at < :start7d AND o.status != 'CANCELLED' THEN o.id END) AS orders_prev7d,
+            COUNT(DISTINCT CASE WHEN o.created_at >= :start7d AND o.status = 'CANCELLED' THEN o.id END) AS cancelled_7d,
+            COUNT(DISTINCT CASE WHEN o.created_at >= :start14d AND o.created_at < :start7d AND o.status = 'CANCELLED' THEN o.id END) AS cancelled_prev7d
+        FROM orders o
+        JOIN order_items oi ON o.id = oi.order_id
+        WHERE oi.seller_id = :sellerId
+          AND o.created_at >= :start14d
+          AND (o.payment_method = 'COD' OR o.payment_status = 'PAID')
+        """, nativeQuery = true)
+    List<Object[]> sellerTrendsAggregate(@Param("sellerId") String sellerId,
+                                         @Param("start7d") LocalDateTime start7d,
+                                         @Param("start14d") LocalDateTime start14d);
+
+    // Seller trends: top movers (sản phẩm có doanh thu 7d cao nhất + so với prev 7d)
+    @Query(value = """
+        SELECT
+            oi.product_id,
+            MAX(oi.product_name) AS name,
+            MAX(oi.product_image) AS image,
+            COALESCE(SUM(CASE WHEN o.created_at >= :start7d THEN oi.subtotal ELSE 0 END), 0) AS rev_7d,
+            COALESCE(SUM(CASE WHEN o.created_at >= :start14d AND o.created_at < :start7d THEN oi.subtotal ELSE 0 END), 0) AS rev_prev7d,
+            COALESCE(SUM(CASE WHEN o.created_at >= :start7d THEN oi.quantity ELSE 0 END), 0) AS sold_7d
+        FROM order_items oi
+        JOIN orders o ON o.id = oi.order_id
+        WHERE oi.seller_id = :sellerId
+          AND o.created_at >= :start14d
+          AND o.status NOT IN ('CANCELLED')
+          AND (o.payment_method = 'COD' OR o.payment_status = 'PAID')
+        GROUP BY oi.product_id
+        HAVING SUM(CASE WHEN o.created_at >= :start7d THEN oi.subtotal ELSE 0 END) > 0
+        ORDER BY rev_7d DESC
+        LIMIT :limit
+        """, nativeQuery = true)
+    List<Object[]> sellerTopMovers(@Param("sellerId") String sellerId,
+                                   @Param("start7d") LocalDateTime start7d,
+                                   @Param("start14d") LocalDateTime start14d,
+                                   @Param("limit") int limit);
+
     // Admin: doanh thu theo ngày (chỉ đơn DELIVERED)
     @Query(value = """
         SELECT TO_CHAR(o.created_at, 'DD/MM/YYYY') AS label,
