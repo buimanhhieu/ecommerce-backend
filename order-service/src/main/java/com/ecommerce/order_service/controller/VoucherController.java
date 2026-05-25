@@ -25,6 +25,12 @@ public class VoucherController {
         return ResponseEntity.ok(voucherService.listShopActiveVouchers(sellerId, userId));
     }
 
+    @GetMapping("/active")
+    public ResponseEntity<List<VoucherResponse>> listAllActiveVouchers(
+            @RequestHeader(value = "X-User-Id", required = false) String userId) {
+        return ResponseEntity.ok(voucherService.listAllActiveVouchers(userId));
+    }
+
     @GetMapping("/seller")
     public ResponseEntity<List<VoucherResponse>> listSellerVouchers(
             @RequestHeader(value = "X-User-Id", required = false) String sellerId) {

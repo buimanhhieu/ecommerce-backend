@@ -14,6 +14,8 @@ public interface VoucherService {
 
     List<VoucherResponse> listMySavedVouchers(String userId);
 
+    List<VoucherResponse> listAllActiveVouchers(String userId);
+
     VoucherResponse create(String sellerId, VoucherRequest request);
 
     // Tạo voucher private (gửi qua chat) — chỉ targetUserId mới thấy/dùng được
