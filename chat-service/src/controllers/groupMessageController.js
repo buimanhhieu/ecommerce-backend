@@ -25,6 +25,11 @@ const sendGroupMessage = async (req, res) => {
     if (!content && type === 'TEXT') {
       return res.status(400).json({ success: false, error: 'Nội dung tin nhắn là bắt buộc' });
     }
+    const reportService = require('../services/reportService');
+    const userMeta = await reportService.getUserMetadata(req.userId);
+    if (userMeta && userMeta.mutedUntil && new Date(userMeta.mutedUntil) > new Date()) {
+        return res.status(403).json({ success: false, error: "Bạn đã bị cấm chat đến " + new Date(userMeta.mutedUntil).toLocaleString() });
+    }
     const message = await groupMessageService.sendGroupMessage({
       groupId: req.params.groupId,
       senderId: req.userId,

@@ -1162,3 +1162,130 @@
 
 ---
 
+### Report Conversation
+**Description**: Submit a report for a chat conversation or a user in the conversation.
+
+- **Method**: `POST`
+- **Endpoint**: `/api/chat/conversations/{{conversation_id}}/report`
+- **Authentication**: Required
+
+**Request Body** (JSON):
+```json
+{
+  "reason": "spam",
+  "description": "User spam link liên tục",
+  "evidenceMessageIds": ["msg-1", "msg-2"]
+}
+```
+
+**Expected Response**:
+```json
+{
+  "success": true,
+  "message": "Report submitted successfully",
+  "reportId": "report-123"
+}
+```
+
+---
+
+### Get My Reports
+**Description**: Retrieve reports submitted by the authenticated user.
+
+- **Method**: `GET`
+- **Endpoint**: `/api/chat/my-reports`
+- **Authentication**: Required
+
+**Expected Response**:
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "reportId": "report-123",
+      "conversationId": "conv-123",
+      "reason": "SPAM",
+      "status": "PENDING"
+    }
+  ]
+}
+```
+
+---
+
+### Get Reports by Status (Admin)
+**Description**: List reports filtered by status.
+
+- **Method**: `GET`
+- **Endpoint**: `/api/chat/admin/reports?status=PENDING`
+- **Authentication**: Required (admin)
+
+**Expected Response**:
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "reportId": "report-123",
+      "conversationId": "conv-123",
+      "status": "PENDING"
+    }
+  ]
+}
+```
+
+---
+
+### Get Conversation Reports (Admin)
+**Description**: Retrieve all reports for a specific conversation.
+
+- **Method**: `GET`
+- **Endpoint**: `/api/chat/conversations/{{conversation_id}}/reports`
+- **Authentication**: Required (admin)
+
+**Expected Response**:
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "reportId": "report-123",
+      "reason": "spam",
+      "status": "PENDING"
+    }
+  ]
+}
+```
+
+---
+
+### Update Report Status (Admin)
+**Description**: Change the status of a report for moderation workflows.
+
+- **Method**: `PATCH`
+- **Endpoint**: `/api/chat/admin/reports/{{report_id}}`
+- **Authentication**: Required (admin)
+
+**Request Body** (JSON):
+```json
+{
+  "status": "RESOLVED",
+  "adminNote": "Handled"
+}
+```
+
+**Expected Response**:
+```json
+{
+  "success": true,
+  "message": "Report status updated successfully",
+  "data": {
+    "reportId": "report-123",
+    "status": "RESOLVED"
+  }
+}
+```
+```
+
+---
+

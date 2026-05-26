@@ -1,4 +1,5 @@
 const { kafka } = require('../config/kafka');
+const reportService = require('../services/reportService');
 
 /**
  * Kafka consumer cho topic `order_update` từ order-service.
@@ -15,13 +16,33 @@ const registerOrderEventsConsumer = async (io) => {
   try {
     await consumer.connect();
     await consumer.subscribe({ topic: 'order_update', fromBeginning: false });
+    await consumer.subscribe({ topic: 'user_unbanned', fromBeginning: false });
+    await consumer.subscribe({ topic: 'USER_CHAT_BANNED', fromBeginning: false });
 
     await consumer.run({
-      eachMessage: async ({ message }) => {
+      eachMessage: async ({ topic, message }) => {
         try {
           const raw = message.value?.toString();
           if (!raw) return;
           const event = JSON.parse(raw);
+          if (topic === 'user_unbanned') {
+            const { userId } = event;
+            if (userId) {
+              await reportService.unbanUser(userId);
+              console.log(`[KAFKA] user_unbanned processed for userId=${userId}`);
+            }
+            return;
+          }
+
+          if (topic === 'USER_CHAT_BANNED') {
+            const { userId, chatBanUntil } = event;
+            if (userId && chatBanUntil) {
+              await reportService.updateUserChatBan(userId, chatBanUntil);
+              console.log(`[KAFKA] USER_CHAT_BANNED processed for userId=${userId}, until=${chatBanUntil}`);
+            }
+            return;
+          }
+
           const { orderId, userId, status } = event;
           if (!orderId || !status) return;
 

@@ -34,6 +34,9 @@ public class User {
     @Builder.Default
     private String status = "ACTIVE"; // ACTIVE, BANNED
 
+    @Column(name = "banned_until")
+    private LocalDateTime bannedUntil;
+
     @Column(name = "is_email_verified", nullable = false)
     private boolean isEmailVerified = false;
 

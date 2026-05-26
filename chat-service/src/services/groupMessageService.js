@@ -5,12 +5,24 @@ const groupModel = require('../models/groupModel');
 const { requireMember, requireOwnerOrDeputy } = require('./groupService');
 const { getIO } = require('../config/socket');
 const groupMuteService = require('./groupMuteService');
+const reportService = require('./reportService');
 
 const safeEmit = (fn) => {
   try { fn(); } catch (_) {}
 };
 
 const sendGroupMessage = async ({ groupId, senderId, senderRole = 'USER', type = 'TEXT', content, replyTo = null, mentions = [], important = false }) => {
+  // Check banned/muted status
+  const userMetadata = await reportService.getUserMetadata(senderId);
+  if (userMetadata) {
+    if (userMetadata.banned) {
+      throw Object.assign(new Error("Tài khoản của bạn đã bị khóa vĩnh viễn."), { status: 403 });
+    }
+    if (userMetadata.mutedUntil && new Date(userMetadata.mutedUntil) > new Date()) {
+      throw Object.assign(new Error(`Bạn đang bị hạn chế chat đến ${userMetadata.mutedUntil}`), { status: 403 });
+    }
+  }
+
   const member = await requireMember(groupId, senderId);
 
   // Check if posting is restricted to owner/deputy only

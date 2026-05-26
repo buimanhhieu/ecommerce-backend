@@ -11,6 +11,9 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.mail.SimpleMailMessage;
+import org.springframework.mail.MailException;
 
 @Service
 @RequiredArgsConstructor
@@ -19,6 +22,7 @@ public class NotificationServiceImpl implements NotificationService {
 
     private final NotificationRepository notificationRepository;
     private final SimpMessagingTemplate messagingTemplate;
+    private final JavaMailSender javaMailSender;
 
     @Override
     public void createAndSaveNotification(NotificationRequest request) {
@@ -30,8 +34,24 @@ public class NotificationServiceImpl implements NotificationService {
                 .isRead(false)
                 .build();
         notificationRepository.save(notification);
-        log.info("📧 [EMAIL MOCK] To: {} | Subject: {} | Body: {}",
-                request.getUserId(), request.getTitle(), request.getMessage());
+        
+        if (request.getEmail() != null && !request.getEmail().trim().isEmpty()) {
+            try {
+                SimpleMailMessage mailMessage = new SimpleMailMessage();
+                mailMessage.setTo(request.getEmail());
+                mailMessage.setSubject(request.getTitle());
+                mailMessage.setText(request.getMessage());
+                javaMailSender.send(mailMessage);
+                log.info("📧 Email sent successfully to {}", request.getEmail());
+            } catch (MailException e) {
+                log.error("Failed to send email to {}", request.getEmail(), e.getMessage());
+            } catch (Exception e) {
+                log.error("Unexpected error while sending email to {}", request.getEmail(), e.getMessage());
+            }
+        } else {
+            log.info("📧 [EMAIL MOCK] To: {} | Subject: {} | Body: {}",
+                    request.getUserId(), request.getTitle(), request.getMessage());
+        }
 
         // Push real-time notification qua WebSocket
         messagingTemplate.convertAndSend(
@@ -39,6 +59,14 @@ public class NotificationServiceImpl implements NotificationService {
                 toResponse(notification)
         );
         log.info("🔔 [WS] Pushed notification to /topic/notifications/{}", request.getUserId());
+
+        if (request.getEmail() != null && !request.getEmail().trim().isEmpty()) {
+            messagingTemplate.convertAndSend(
+                    "/topic/notifications/email/" + request.getEmail().trim(),
+                    toResponse(notification)
+            );
+            log.info("🔔 [WS] Pushed notification to /topic/notifications/email/{}", request.getEmail().trim());
+        }
     }
 
     @Override
