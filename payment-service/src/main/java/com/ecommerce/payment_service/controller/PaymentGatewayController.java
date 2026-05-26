@@ -28,6 +28,9 @@ public class PaymentGatewayController {
     @Value("${services.order-url}")
     private String orderServiceUrl;
 
+    @Value("${services.user-url:http://user-service:8080}")
+    private String userServiceUrl;
+
     @PostMapping("/create")
     public ResponseEntity<PaymentResponse> createPayment(@RequestBody PaymentRequest request, @RequestParam String method) {
         try {
@@ -47,8 +50,13 @@ public class PaymentGatewayController {
             String orderId = (String) data.get("orderId");
             String actualOrderId = orderId.split("_")[0];
             
-            // Cập nhật trạng thái PAID sang Order Service
-            String updateUrl = orderServiceUrl + "/api/v1/internal/orders/" + actualOrderId + "/payment-success";
+            String updateUrl;
+            if (actualOrderId.startsWith("APPEAL_")) {
+                String appealId = actualOrderId.substring("APPEAL_".length());
+                updateUrl = userServiceUrl + "/api/users/appeals/internal/" + appealId + "/payment-success";
+            } else {
+                updateUrl = orderServiceUrl + "/api/v1/internal/orders/" + actualOrderId + "/payment-success";
+            }
             
             Map<String, Object> callbackData = new java.util.HashMap<>();
             callbackData.put("provider", "MOMO");
@@ -79,8 +87,14 @@ public class PaymentGatewayController {
             String momoOrderId = (String) data.get("orderId");
             String actualOrderId = momoOrderId.split("_")[0];
             
-            // 3. Gọi Order Service để cập nhật trạng thái PAID
-            String updateUrl = orderServiceUrl + "/api/v1/internal/orders/" + actualOrderId + "/payment-success";
+            // 3. Gọi Order Service hoặc User Service để cập nhật trạng thái PAID
+            String updateUrl;
+            if (actualOrderId.startsWith("APPEAL_")) {
+                String appealId = actualOrderId.substring("APPEAL_".length());
+                updateUrl = userServiceUrl + "/api/users/appeals/internal/" + appealId + "/payment-success";
+            } else {
+                updateUrl = orderServiceUrl + "/api/v1/internal/orders/" + actualOrderId + "/payment-success";
+            }
             
             data.put("provider", "MOMO");
             data.put("providerTransactionId", String.valueOf(data.get("transId")));
@@ -102,8 +116,13 @@ public class PaymentGatewayController {
             log.info("Received PayOS manual confirmation: {}", data);
             String orderId = (String) data.get("orderId");
             
-            // Cập nhật trạng thái PAID sang Order Service
-            String updateUrl = orderServiceUrl + "/api/v1/internal/orders/" + orderId + "/payment-success";
+            String updateUrl;
+            if (orderId.startsWith("APPEAL_")) {
+                String appealId = orderId.substring("APPEAL_".length());
+                updateUrl = userServiceUrl + "/api/users/appeals/internal/" + appealId + "/payment-success";
+            } else {
+                updateUrl = orderServiceUrl + "/api/v1/internal/orders/" + orderId + "/payment-success";
+            }
             
             Map<String, Object> callbackData = new java.util.HashMap<>();
             callbackData.put("provider", "PAYOS");
@@ -127,7 +146,23 @@ public class PaymentGatewayController {
             
             if ("00".equals(verifiedData.getCode())) {
                 // Thành công
-                log.info("PayOS Webhook payment successful: {}", verifiedData.getOrderCode());
+                String orderId = String.valueOf(verifiedData.getOrderCode());
+                log.info("PayOS Webhook payment successful: {}", orderId);
+                
+                String updateUrl;
+                if (orderId.startsWith("APPEAL_")) {
+                    String appealId = orderId.substring("APPEAL_".length());
+                    updateUrl = userServiceUrl + "/api/users/appeals/internal/" + appealId + "/payment-success";
+                } else {
+                    updateUrl = orderServiceUrl + "/api/v1/internal/orders/" + orderId + "/payment-success";
+                }
+                
+                Map<String, Object> callbackData = new java.util.HashMap<>();
+                callbackData.put("provider", "PAYOS");
+                callbackData.put("providerTransactionId", verifiedData.getReference());
+                callbackData.put("rawResponse", verifiedData.getDescription());
+                
+                restTemplate.postForEntity(updateUrl, callbackData, Void.class);
             }
             return ResponseEntity.noContent().build();
         } catch (Exception e) {

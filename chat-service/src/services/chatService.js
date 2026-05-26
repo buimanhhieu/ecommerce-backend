@@ -1,5 +1,6 @@
 const conversationModel = require('../models/conversationModel');
 const messageModel = require('../models/messageModel');
+const reportService = require('./reportService');
 
 const getOrCreateConversation = async ({ userId, userRole, sellerId, productId }) => {
   let targetUserId, targetSellerId;
@@ -63,17 +64,39 @@ const getConversationDetail = async (conversationId, userId) => {
 };
 
 const sendMessage = async ({ conversationId, senderId, senderRole, type, content }) => {
-  // Try to get conversation from sender's own record first
+  // Check banned/muted status of sender
+  const userMetadata = await reportService.getUserMetadata(senderId);
+  if (userMetadata) {
+    if (userMetadata.banned) {
+      const err = new Error("Tài khoản của bạn đã bị khóa.");
+      err.status = 403;
+      throw err;
+    }
+    if (userMetadata.mutedUntil && new Date(userMetadata.mutedUntil) > new Date()) {
+      const err = new Error(`Bạn đang bị hạn chế chat đến ${new Date(userMetadata.mutedUntil).toLocaleString('vi-VN')}`);
+      err.status = 403;
+      throw err;
+    }
+  }
+
   let conversation = await conversationModel.getUserConversationRecord(senderId, conversationId);
 
-  // Một số record có thể là stub rỗng (chỉ có PK/SK/friendshipStatus), ví dụ
-  // do lịch sử friend request áp lên PRODUCT conv không có sender-side record.
-  // Stub không có userId/sellerId → coi như không tồn tại để fallback sang scan.
   if (!conversation || !conversation.userId || !conversation.sellerId) {
     conversation = await conversationModel.getConversationById(conversationId);
     if (!conversation) throw new Error('Conversation not found');
     if (conversation.userId !== senderId && conversation.sellerId !== senderId) {
       throw new Error('Access denied');
+    }
+  }
+
+  // Check banned status of recipient
+  const recipientId = senderId === conversation.userId ? conversation.sellerId : conversation.userId;
+  if (recipientId) {
+    const recipientMetadata = await reportService.getUserMetadata(recipientId);
+    if (recipientMetadata && recipientMetadata.banned) {
+      const err = new Error("Không thể gửi tin nhắn vì tài khoản người nhận đang bị khóa.");
+      err.status = 403;
+      throw err;
     }
   }
 
@@ -84,8 +107,6 @@ const sendMessage = async ({ conversationId, senderId, senderRole, type, content
     type,
     content,
   });
-
-  const recipientId = senderId === conversation.userId ? conversation.sellerId : conversation.userId;
 
   if (conversation.conversationType === 'DIRECT') {
     await conversationModel.updateDirectLastMessage(conversationId, senderId, recipientId, message);

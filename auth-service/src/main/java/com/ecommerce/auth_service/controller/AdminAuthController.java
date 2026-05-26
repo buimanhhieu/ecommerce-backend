@@ -11,6 +11,8 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 import java.util.Map;
+import org.springframework.transaction.annotation.Transactional;
+import java.time.LocalDateTime;
 
 @RestController
 @RequestMapping("/auth/internal")
@@ -39,15 +41,23 @@ public class AdminAuthController {
     }
 
     @PutMapping("/users/{userId}/ban")
-    public ResponseEntity<Void> banUser(@PathVariable String userId) {
+    @Transactional
+    public ResponseEntity<Void> banUser(
+            @PathVariable String userId,
+            @RequestParam(required = false) Integer durationDays) {
         return userRepository.findById(userId).map(user -> {
             user.setStatus("BANNED");
+            if (durationDays != null) {
+                user.setBannedUntil(LocalDateTime.now().plusDays(durationDays));
+            } else {
+                user.setBannedUntil(null);
+            }
             userRepository.save(user);
             // Revoke all refresh tokens
             refreshTokenRepository.deleteByUser(user);
             // Mark in Redis for gateway to block existing access tokens immediately
             redisTemplate.opsForValue().set("banned:" + userId, "1");
-            log.info("[ADMIN_AUTH] userId={} BANNED, tokens revoked", userId);
+            log.info("[ADMIN_AUTH] userId={} BANNED (durationDays={}), tokens revoked", userId, durationDays);
             return ResponseEntity.ok().<Void>build();
         }).orElse(ResponseEntity.notFound().build());
     }
@@ -56,6 +66,7 @@ public class AdminAuthController {
     public ResponseEntity<Void> unbanUser(@PathVariable String userId) {
         return userRepository.findById(userId).map(user -> {
             user.setStatus("ACTIVE");
+            user.setBannedUntil(null);
             userRepository.save(user);
             redisTemplate.delete("banned:" + userId);
             log.info("[ADMIN_AUTH] userId={} UNBANNED", userId);

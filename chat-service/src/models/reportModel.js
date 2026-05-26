@@ -33,6 +33,7 @@ const createReport = async ({
   reason,
   description,
   evidenceMessages = [],
+  evidenceImages = [],
 }) => {
   const reportId = uuidv4();
   const now = new Date().toISOString();
@@ -47,6 +48,7 @@ const createReport = async ({
     reason,
     description,
     evidence: evidenceMessages, // Array of message objects
+    evidenceImages, // Array of strings (URLs)
     status: ReportStatus.PENDING,
     adminNote: "",
     createdAt: now,
@@ -151,14 +153,34 @@ const getReportsByStatus = async (
   };
 };
 
-const updateReportStatus = async (reportId, status, adminNote = "") => {
+const updateReportStatus = async (reportId, { status, adminNote, moderationAction, resolvedAt, resolvedBy, rejectedAt }) => {
   const report = await getReportById(reportId);
   if (!report) return null;
 
   const now = new Date().toISOString();
-  const oldStatus = report.status;
+  
+  let UpdateExpression;
+  const ExpressionAttributeNames = {
+    "#status": "status",
+  };
+  const ExpressionAttributeValues = {
+    ":status": status,
+    ":adminNote": adminNote || "",
+    ":updatedAt": now,
+    ":gsi3pk": `STATUS#${status}`,
+    ":gsi3sk": `#${now}#${reportId}`,
+  };
 
-  // Update main item
+  if (status === "RESOLVED") {
+    UpdateExpression = "SET #status = :status, adminNote = :adminNote, moderationAction = :moderationAction, resolvedAt = :resolvedAt, resolvedBy = :resolvedBy, updatedAt = :updatedAt, GSI3PK = :gsi3pk, GSI3SK = :gsi3sk REMOVE rejectedAt";
+    ExpressionAttributeValues[":moderationAction"] = moderationAction || "NONE";
+    ExpressionAttributeValues[":resolvedAt"] = resolvedAt || now;
+    ExpressionAttributeValues[":resolvedBy"] = resolvedBy || "";
+  } else {
+    UpdateExpression = "SET #status = :status, adminNote = :adminNote, rejectedAt = :rejectedAt, updatedAt = :updatedAt, GSI3PK = :gsi3pk, GSI3SK = :gsi3sk REMOVE moderationAction, resolvedAt, resolvedBy";
+    ExpressionAttributeValues[":rejectedAt"] = rejectedAt || now;
+  }
+
   await docClient.send(
     new UpdateCommand({
       TableName: TABLE,
@@ -166,22 +188,32 @@ const updateReportStatus = async (reportId, status, adminNote = "") => {
         PK: `REPORT#${reportId}`,
         SK: `#METADATA`,
       },
-      UpdateExpression:
-        "SET #status = :status, adminNote = :adminNote, updatedAt = :updatedAt, GSI3PK = :gsi3pk, GSI3SK = :gsi3sk",
-      ExpressionAttributeNames: {
-        "#status": "status",
-      },
-      ExpressionAttributeValues: {
-        ":status": status,
-        ":adminNote": adminNote,
-        ":updatedAt": now,
-        ":gsi3pk": `STATUS#${status}`,
-        ":gsi3sk": `#${now}#${reportId}`,
-      },
+      UpdateExpression,
+      ExpressionAttributeNames,
+      ExpressionAttributeValues,
     })
   );
 
-  return { ...report, status, adminNote, updatedAt: now };
+  const updatedReport = {
+    ...report,
+    status,
+    adminNote: adminNote || "",
+    updatedAt: now,
+  };
+
+  if (status === "RESOLVED") {
+    updatedReport.moderationAction = moderationAction || "NONE";
+    updatedReport.resolvedAt = resolvedAt || now;
+    updatedReport.resolvedBy = resolvedBy || "";
+    delete updatedReport.rejectedAt;
+  } else {
+    updatedReport.rejectedAt = rejectedAt || now;
+    delete updatedReport.moderationAction;
+    delete updatedReport.resolvedAt;
+    delete updatedReport.resolvedBy;
+  }
+
+  return updatedReport;
 };
 
 const getReportsByReporter = async (reporterId, limit = 20, lastKey = null) => {
@@ -218,6 +250,45 @@ const getReportsByReporter = async (reporterId, limit = 20, lastKey = null) => {
   };
 };
 
+const getUserMetadata = async (userId) => {
+  const result = await docClient.send(
+    new GetCommand({
+      TableName: TABLE,
+      Key: {
+        PK: `USER#${userId}`,
+        SK: `#METADATA`,
+      },
+    })
+  );
+  return result.Item || {
+    userId,
+    violationCount: 0,
+    banned: false,
+    accountStatus: "ACTIVE",
+  };
+};
+
+const updateUserMetadata = async (userId, updates) => {
+  const current = await getUserMetadata(userId);
+  const now = new Date().toISOString();
+  const item = {
+    ...current,
+    ...updates,
+    PK: `USER#${userId}`,
+    SK: `#METADATA`,
+    userId,
+    updatedAt: now,
+  };
+
+  // If updates explicitly clears mutedUntil, delete it from the item
+  if (updates.mutedUntil === null || updates.mutedUntil === undefined) {
+    delete item.mutedUntil;
+  }
+
+  await docClient.send(new PutCommand({ TableName: TABLE, Item: item }));
+  return item;
+};
+
 module.exports = {
   createReport,
   getReportById,
@@ -225,6 +296,8 @@ module.exports = {
   getReportsByStatus,
   updateReportStatus,
   getReportsByReporter,
+  getUserMetadata,
+  updateUserMetadata,
   ReportReason,
   ReportStatus,
 };

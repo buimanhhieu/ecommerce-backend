@@ -8,40 +8,42 @@ const { ReportReason, ReportStatus } = require("../models/reportModel");
 const submitReport = async (req, res) => {
   try {
     const { conversationId } = req.params;
-    const { reason, description, evidenceMessageIds } = req.body;
+    const { reason, description, evidenceMessageIds, evidenceImages } = req.body;
     const reporterId = req.userId;
 
-    // Validate inputs
-    if (!conversationId || !conversationId.trim()) {
-      return res
-        .status(400)
-        .json({ success: false, error: "conversationId is required" });
+    // Validate conversationId format (UUID)
+    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (!conversationId || !uuidRegex.test(conversationId)) {
+      return res.status(400).json({ success: false, error: "Invalid conversationId format" });
     }
 
-    const reasonMap = {
-      spam: ReportReason.SPAM,
-      scam: ReportReason.SCAM,
-      fake_product: ReportReason.FAKE_PRODUCT,
-      harassment: ReportReason.HARASSMENT,
-      other: ReportReason.OTHER,
-    };
+    if (!reason || typeof reason !== "string") {
+      return res.status(400).json({ success: false, error: "reason is required" });
+    }
 
-    const normalizedReason =
-      typeof reason === 'string'
-        ? reasonMap[reason.trim().toLowerCase()] || reason.trim().toUpperCase()
-        : null;
+    const normalizedReason = reason.trim().toUpperCase();
+    if (!Object.values(ReportReason).includes(normalizedReason)) {
+      return res.status(400).json({ success: false, error: "Invalid reason" });
+    }
 
-    if (!normalizedReason || !Object.values(ReportReason).includes(normalizedReason)) {
+    if (!description || typeof description !== "string" || description.trim().length < 5) {
       return res.status(400).json({
         success: false,
-        error: `Invalid reason. Must be one of: ${Object.keys(reasonMap).join(", ")}`,
+        error: "Description must be a string of at least 5 characters",
       });
     }
 
-    if (!description || description.trim().length < 5) {
+    if (evidenceMessageIds && !Array.isArray(evidenceMessageIds)) {
       return res.status(400).json({
         success: false,
-        error: "Description must be at least 5 characters",
+        error: "evidenceMessageIds must be an array",
+      });
+    }
+
+    if (evidenceImages && !Array.isArray(evidenceImages)) {
+      return res.status(400).json({
+        success: false,
+        error: "evidenceImages must be an array",
       });
     }
 
@@ -50,41 +52,19 @@ const submitReport = async (req, res) => {
       conversationId,
       reporterId,
       reason: normalizedReason,
-      description,
+      description: description.trim(),
       evidenceMessageIds: evidenceMessageIds || [],
+      evidenceImages: evidenceImages || [],
     });
 
     res.status(201).json({
       reportId: report.reportId,
     });
   } catch (err) {
-    console.error("Error in submitReport controller:", err);
-
-    if (err.message.includes("access denied") || err.message.includes("Access denied")) {
-      return res
-        .status(403)
-        .json({ success: false, error: "Access denied" });
-    }
-
-    if (err.message.includes("not found") || err.message.includes("not found")) {
-      return res
-        .status(404)
-        .json({ success: false, error: err.message });
-    }
-
-    if (err.message.includes("Cannot report yourself")) {
-      return res
-        .status(400)
-        .json({ success: false, error: err.message });
-    }
-
-    if (err.message.includes("Reported user could not be determined")) {
-      return res
-        .status(400)
-        .json({ success: false, error: err.message });
-    }
-
-    res.status(500).json({ success: false, error: err.message });
+    console.error("Error submitting report:", err);
+    require('fs').writeFileSync('report_error.log', err.stack || err.message);
+    const status = err.status || 500;
+    res.status(status).json({ success: false, error: err.message });
   }
 };
 
@@ -94,6 +74,10 @@ const submitReport = async (req, res) => {
  */
 const getConversationReports = async (req, res) => {
   try {
+    if (req.userRole !== "ADMIN") {
+      return res.status(403).json({ success: false, error: "Access denied" });
+    }
+
     const { conversationId } = req.params;
     const limit = parseInt(req.query.limit) || 20;
     const lastKey = req.query.lastKey || null;
@@ -110,13 +94,36 @@ const getConversationReports = async (req, res) => {
       lastKey
     );
 
+    const formattedReports = await Promise.all(
+      result.reports.map(async (r) => {
+        const userMeta = await reportService.getUserMetadata(r.reportedUserId);
+        return {
+          reportId: r.reportId,
+          reporterId: r.reporterId,
+          reportedUserId: r.reportedUserId,
+          conversationId: r.conversationId,
+          reason: r.reason,
+          description: r.description,
+          status: r.status,
+          evidence: r.evidence,
+          evidenceImages: r.evidenceImages || [],
+          createdAt: r.createdAt,
+          adminNote: r.adminNote || "",
+          moderationAction: r.moderationAction || (r.status === "RESOLVED" ? "NONE" : null),
+          resolvedAt: r.resolvedAt || null,
+          rejectedAt: r.rejectedAt || null,
+          violationCount: userMeta ? userMeta.violationCount : 0,
+          banned: userMeta ? userMeta.banned : false,
+        };
+      })
+    );
+
     res.json({
       success: true,
-      data: result.reports,
+      data: formattedReports,
       nextKey: result.nextKey,
     });
   } catch (err) {
-    console.error("Error in getConversationReports controller:", err);
     res.status(500).json({ success: false, error: err.message });
   }
 };
@@ -127,6 +134,10 @@ const getConversationReports = async (req, res) => {
  */
 const getReports = async (req, res) => {
   try {
+    if (req.userRole !== "ADMIN") {
+      return res.status(403).json({ success: false, error: "Access denied" });
+    }
+
     const status = req.query.status || ReportStatus.PENDING;
     const limit = parseInt(req.query.limit) || 20;
     const lastKey = req.query.lastKey || null;
@@ -144,13 +155,36 @@ const getReports = async (req, res) => {
       lastKey
     );
 
+    const formattedReports = await Promise.all(
+      result.reports.map(async (r) => {
+        const userMeta = await reportService.getUserMetadata(r.reportedUserId);
+        return {
+          reportId: r.reportId,
+          reporterId: r.reporterId,
+          reportedUserId: r.reportedUserId,
+          conversationId: r.conversationId,
+          reason: r.reason,
+          description: r.description,
+          status: r.status,
+          evidence: r.evidence,
+          evidenceImages: r.evidenceImages || [],
+          createdAt: r.createdAt,
+          adminNote: r.adminNote || "",
+          moderationAction: r.moderationAction || (r.status === "RESOLVED" ? "NONE" : null),
+          resolvedAt: r.resolvedAt || null,
+          rejectedAt: r.rejectedAt || null,
+          violationCount: userMeta ? userMeta.violationCount : 0,
+          banned: userMeta ? userMeta.banned : false,
+        };
+      })
+    );
+
     res.json({
       success: true,
-      data: result.reports,
+      data: formattedReports,
       nextKey: result.nextKey,
     });
   } catch (err) {
-    console.error("Error in getReports controller:", err);
     res.status(500).json({ success: false, error: err.message });
   }
 };
@@ -161,8 +195,11 @@ const getReports = async (req, res) => {
  */
 const getReportDetail = async (req, res) => {
   try {
-    const { reportId } = req.params;
+    if (req.userRole !== "ADMIN") {
+      return res.status(403).json({ success: false, error: "Access denied" });
+    }
 
+    const reportId = req.params.reportId || req.params.id;
     if (!reportId || !reportId.trim()) {
       return res
         .status(400)
@@ -177,9 +214,29 @@ const getReportDetail = async (req, res) => {
         .json({ success: false, error: "Report not found" });
     }
 
-    res.json({ success: true, data: report });
+    const userMeta = await reportService.getUserMetadata(report.reportedUserId);
+    const formattedReport = {
+      reportId: report.reportId,
+      reporterId: report.reporterId,
+      reportedUserId: report.reportedUserId,
+      conversationId: report.conversationId,
+      reason: report.reason,
+      description: report.description,
+      status: report.status,
+      evidence: report.evidence,
+      evidenceImages: report.evidenceImages || [],
+      adminNote: report.adminNote || "",
+      moderationAction: report.moderationAction || (report.status === "RESOLVED" ? "NONE" : null),
+      resolvedAt: report.resolvedAt || null,
+      rejectedAt: report.rejectedAt || null,
+      createdAt: report.createdAt,
+      updatedAt: report.updatedAt,
+      violationCount: userMeta ? userMeta.violationCount : 0,
+      banned: userMeta ? userMeta.banned : false,
+    };
+
+    res.json({ success: true, data: formattedReport });
   } catch (err) {
-    console.error("Error in getReportDetail controller:", err);
     res.status(500).json({ success: false, error: err.message });
   }
 };
@@ -190,43 +247,78 @@ const getReportDetail = async (req, res) => {
  */
 const updateReportStatus = async (req, res) => {
   try {
-    const { reportId } = req.params;
-    const { status, adminNote } = req.body;
+    if (req.userRole !== "ADMIN") {
+      return res.status(403).json({ success: false, error: "Access denied" });
+    }
 
+    const reportId = req.params.reportId || req.params.id;
     if (!reportId || !reportId.trim()) {
       return res
         .status(400)
         .json({ success: false, error: "reportId is required" });
     }
 
-    if (!status || !Object.values(ReportStatus).includes(status)) {
+    const { status, adminNote, action } = req.body;
+    console.log("UPDATE REPORT STATUS request body:", req.body);
+
+    if (!status || (status !== ReportStatus.RESOLVED && status !== ReportStatus.REJECTED)) {
+      console.log("Returning 400: Invalid status", status);
       return res.status(400).json({
         success: false,
-        error: `Invalid status. Must be one of: ${Object.values(ReportStatus).join(", ")}`,
+        error: `Invalid status. Must be one of: ${ReportStatus.RESOLVED}, ${ReportStatus.REJECTED}`,
       });
     }
 
-    const report = await reportService.updateReportStatus(
-      reportId,
+    let moderationAction = "NONE";
+    if (status === ReportStatus.RESOLVED) {
+      if (action) {
+        const allowedActions = ["NONE", "WARNING", "BAN_7D", "BANNED"];
+        if (!allowedActions.includes(action.toUpperCase())) {
+          console.log("Returning 400: Invalid moderation action", action);
+          return res.status(400).json({
+            success: false,
+            error: `Invalid moderation action. Must be one of: ${allowedActions.join(", ")}`,
+          });
+        }
+        moderationAction = action.toUpperCase();
+      }
+    }
+
+    const report = await reportService.updateReportStatus(reportId, {
       status,
-      adminNote || ""
-    );
+      adminNote: adminNote || "",
+      moderationAction,
+      resolvedBy: req.userId,
+    });
+
+    const userMeta = await reportService.getUserMetadata(report.reportedUserId);
+    const formattedReport = {
+      reportId: report.reportId,
+      reporterId: report.reporterId,
+      reportedUserId: report.reportedUserId,
+      conversationId: report.conversationId,
+      reason: report.reason,
+      description: report.description,
+      status: report.status,
+      evidence: report.evidence,
+      adminNote: report.adminNote || "",
+      moderationAction: report.moderationAction || (report.status === "RESOLVED" ? "NONE" : null),
+      resolvedAt: report.resolvedAt || null,
+      rejectedAt: report.rejectedAt || null,
+      createdAt: report.createdAt,
+      updatedAt: report.updatedAt,
+      violationCount: userMeta ? userMeta.violationCount : 0,
+      banned: userMeta ? userMeta.banned : false,
+    };
 
     res.json({
       success: true,
       message: "Report status updated successfully",
-      data: report,
+      data: formattedReport,
     });
   } catch (err) {
-    console.error("Error in updateReportStatus controller:", err);
-
-    if (err.message.includes("not found")) {
-      return res
-        .status(404)
-        .json({ success: false, error: err.message });
-    }
-
-    res.status(500).json({ success: false, error: err.message });
+    const status = err.status || 500;
+    res.status(status).json({ success: false, error: err.message });
   }
 };
 
@@ -242,13 +334,29 @@ const getUserReports = async (req, res) => {
 
     const result = await reportService.getUserReports(userId, limit, lastKey);
 
+    const formattedReports = result.reports.map((r) => ({
+      reportId: r.reportId,
+      reporterId: r.reporterId,
+      reportedUserId: r.reportedUserId,
+      conversationId: r.conversationId,
+      reason: r.reason,
+      description: r.description,
+      status: r.status,
+      evidence: r.evidence,
+      evidenceImages: r.evidenceImages || [],
+      createdAt: r.createdAt,
+      adminNote: r.adminNote || "",
+      moderationAction: r.moderationAction || (r.status === "RESOLVED" ? "NONE" : null),
+      resolvedAt: r.resolvedAt || null,
+      rejectedAt: r.rejectedAt || null,
+    }));
+
     res.json({
       success: true,
-      data: result.reports,
+      data: formattedReports,
       nextKey: result.nextKey,
     });
   } catch (err) {
-    console.error("Error in getUserReports controller:", err);
     res.status(500).json({ success: false, error: err.message });
   }
 };
