@@ -32,7 +32,7 @@ public class InternalOrderController {
     public ResponseEntity<Void> handlePaymentSuccess(@PathVariable String orderId, @RequestBody Map<String, Object> paymentData) {
         log.info("Processing internal payment success callback for order: {}", orderId);
         
-        Order order = orderRepository.findById(orderId).orElse(null);
+        Order order = orderRepository.findByIdWithLock(orderId).orElse(null);
         if (order == null) {
             log.error("Order not found: {}", orderId);
             return ResponseEntity.notFound().build();
