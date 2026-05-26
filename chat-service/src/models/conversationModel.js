@@ -38,21 +38,22 @@ const createConversation = async ({ userId, sellerId, productId }) => {
   return item;
 };
 
-const findExistingConversation = async ({ userId, sellerId, productId }) => {
+const findExistingConversation = async ({ userId, sellerId }) => {
+  // Dedupe by (userId, sellerId) only — one PRODUCT thread per user↔seller pair,
+  // regardless of which product triggered the chat. Excludes DIRECT (friend) convs.
   const result = await docClient.send(
     new QueryCommand({
       TableName: TABLE,
       KeyConditionExpression: "PK = :pk AND begins_with(SK, :skPrefix)",
       FilterExpression:
-        "sellerId = :sellerId" +
-        (productId ? " AND productId = :productId" : "") +
+        "sellerId = :sellerId AND conversationType = :type" +
         " AND (attribute_not_exists(deletedBy) OR NOT contains(deletedBy, :userId))",
       ExpressionAttributeValues: {
         ":pk": `USER#${userId}`,
         ":skPrefix": "CONV#",
         ":sellerId": sellerId,
+        ":type": "PRODUCT",
         ":userId": userId,
-        ...(productId ? { ":productId": productId } : {}),
       },
     }),
   );

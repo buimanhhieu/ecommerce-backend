@@ -15,7 +15,6 @@ const getOrCreateConversation = async ({ userId, userRole, sellerId, productId }
   const existing = await conversationModel.findExistingConversation({
     userId: targetUserId,
     sellerId: targetSellerId,
-    productId,
   });
 
   if (existing) return existing;
