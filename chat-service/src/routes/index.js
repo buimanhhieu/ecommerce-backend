@@ -9,6 +9,7 @@ const groupMemberController = require('../controllers/groupMemberController');
 const groupMessageController = require('../controllers/groupMessageController');
 const pollController = require('../controllers/pollController');
 const reminderController = require('../controllers/reminderController');
+const reportController = require('../controllers/reportController');
 
 router.use(authMiddleware);
 
@@ -72,5 +73,24 @@ router.post('/groups/:groupId/reminders', reminderController.createReminder);
 router.get('/groups/:groupId/reminders', reminderController.listReminders);
 router.put('/groups/:groupId/reminders/:reminderId/done', reminderController.markDone);
 router.delete('/groups/:groupId/reminders/:reminderId', reminderController.deleteReminder);
+
+// ─── Report routes ───────────────────────────────────────────────────────────
+// User: Report a conversation
+router.post('/conversations/:conversationId/report', reportController.submitReport);
+
+// User: Get their own reports
+router.get('/my-reports', reportController.getUserReports);
+
+// Admin: Get all reports by status (PENDING, RESOLVED, REJECTED)
+router.get('/admin/reports', reportController.getReports);
+
+// Admin: Get reports for a specific conversation
+router.get('/conversations/:conversationId/reports', reportController.getConversationReports);
+
+// Admin: Get report details
+router.get('/admin/reports/:reportId', reportController.getReportDetail);
+
+// Admin: Update report status
+router.patch('/admin/reports/:reportId', reportController.updateReportStatus);
 
 module.exports = router;

@@ -9,6 +9,7 @@ import lombok.*;
 @NoArgsConstructor
 public class NotificationRequest {
     private String userId;
+    private String email;
     private NotificationType type;
     private String title;
     private String message;

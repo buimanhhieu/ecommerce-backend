@@ -44,6 +44,11 @@ const registerChatHandlers = (io) => {
 
     socket.on('send_message', async ({ conversationId, type, content }) => {
       try {
+        const reportService = require('../services/reportService');
+        const userMeta = await reportService.getUserMetadata(socket.userId);
+        if (userMeta && userMeta.mutedUntil && new Date(userMeta.mutedUntil) > new Date()) {
+            throw new Error("Bạn đã bị cấm chat đến " + new Date(userMeta.mutedUntil).toLocaleString());
+        }
         const { message, conversation } = await chatService.sendMessage({
           conversationId,
           senderId: socket.userId,

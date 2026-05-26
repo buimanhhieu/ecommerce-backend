@@ -1,4 +1,5 @@
 const chatService = require("../services/chatService");
+const reportService = require("../services/reportService");
 const { getIO } = require("../config/socket");
 
 const createConversation = async (req, res) => {
@@ -25,6 +26,11 @@ const createConversation = async (req, res) => {
 
 const getConversations = async (req, res) => {
   try {
+    const userMeta = await reportService.getUserMetadata(req.userId);
+    if (userMeta && userMeta.banned) {
+      return res.status(403).json({ success: false, error: "Tài khoản của bạn đã bị khóa vĩnh viễn." });
+    }
+
     const conversations = await chatService.getConversations(
       req.userId,
       req.userRole,
@@ -37,6 +43,11 @@ const getConversations = async (req, res) => {
 
 const getConversationDetail = async (req, res) => {
   try {
+    const userMeta = await reportService.getUserMetadata(req.userId);
+    if (userMeta && userMeta.banned) {
+      return res.status(403).json({ success: false, error: "Tài khoản của bạn đã bị khóa vĩnh viễn." });
+    }
+
     const conversation = await chatService.getConversationDetail(
       req.params.id,
       req.userId,
@@ -54,6 +65,11 @@ const getConversationDetail = async (req, res) => {
 
 const getMessages = async (req, res) => {
   try {
+    const userMeta = await reportService.getUserMetadata(req.userId);
+    if (userMeta && userMeta.banned) {
+      return res.status(403).json({ success: false, error: "Tài khoản của bạn đã bị khóa vĩnh viễn." });
+    }
+
     const limit = parseInt(req.query.limit) || 20;
     const lastKey = req.query.lastKey || null;
 
@@ -76,6 +92,11 @@ const sendMessage = async (req, res) => {
       return res
         .status(400)
         .json({ success: false, error: "content is required" });
+    }
+
+    const userMeta = await reportService.getUserMetadata(req.userId);
+    if (userMeta && userMeta.mutedUntil && new Date(userMeta.mutedUntil) > new Date()) {
+        return res.status(403).json({ success: false, error: "Bạn đã bị cấm chat đến " + new Date(userMeta.mutedUntil).toLocaleString() });
     }
 
     const { message, conversation } = await chatService.sendMessage({
@@ -122,7 +143,8 @@ const sendMessage = async (req, res) => {
 
     res.status(201).json({ success: true, data: message });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    const status = err.status || 500;
+    res.status(status).json({ success: false, error: err.message });
   }
 };
 

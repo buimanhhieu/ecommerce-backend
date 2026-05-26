@@ -1,0 +1,52 @@
+# Production override — chỉ gateway-service expose ra host.
+# Mọi service khác (downstream + hạ tầng) chỉ truy cập được từ trong app-network.
+#
+# Cách chạy production:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+#
+# Cách chạy dev (như cũ, expose tất cả port để debug):
+#   docker compose up -d
+#
+# Yêu cầu Docker Compose v2.20+ cho cú pháp `!reset` (Aug 2023 trở đi).
+# Kiểm tra version: `docker compose version`
+
+services:
+  # ── Hạ tầng ── (production nên dùng managed RDS / ElastiCache / MSK, đây là phương án Docker thuần)
+  postgres:
+    ports: !reset []
+
+  redis:
+    ports: !reset []
+
+  kafka:
+    ports: !reset []
+
+  # ── Downstream services — chỉ gateway gọi qua app-network ──
+  auth-service:
+    ports: !reset []
+
+  user-service:
+    ports: !reset []
+
+  product-service:
+    ports: !reset []
+
+  cart-service:
+    ports: !reset []
+
+  order-service:
+    ports: !reset []
+
+  payment-service:
+    ports: !reset []
+
+  notification-service:
+    ports: !reset []
+
+  chat-service:
+    ports: !reset []
+
+  ai-service:
+    ports: !reset []
+
+  # gateway-service GIỮ NGUYÊN ports "8080:8000" — entry point duy nhất.

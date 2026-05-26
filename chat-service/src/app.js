@@ -22,6 +22,11 @@ app.get('/chat/health', (req, res) => {
 
 app.use('/chat', chatRoutes);
 
+// Fallback for route not found
+app.use((req, res) => {
+  res.status(404).json({ success: false, error: "Route not found" });
+});
+
 const io = initSocket(server);
 registerChatHandlers(io);
 registerOrderEventsConsumer(io);

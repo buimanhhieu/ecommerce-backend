@@ -94,8 +94,20 @@ public class AuthServiceImpl implements AuthService {
         }
 
         if ("BANNED".equals(user.getStatus())) {
-            log.warn("Login blocked for banned user: {}", request.getEmail());
-            throw new RuntimeException("ACCOUNT_BANNED");
+            if (user.getBannedUntil() != null && user.getBannedUntil().isBefore(LocalDateTime.now())) {
+                user.setStatus("ACTIVE");
+                user.setBannedUntil(null);
+                userRepository.save(user);
+                redisTemplate.delete("banned:" + user.getId());
+                log.info("Ban expired for user: {}, status set to ACTIVE", user.getEmail());
+            } else {
+                log.warn("Login blocked for banned user: {}", request.getEmail());
+                if (user.getBannedUntil() != null) {
+                    throw new RuntimeException("ACCOUNT_BANNED_UNTIL_" + user.getBannedUntil().toString());
+                } else {
+                    throw new RuntimeException("ACCOUNT_BANNED");
+                }
+            }
         }
 
         if (!user.isEmailVerified()) {

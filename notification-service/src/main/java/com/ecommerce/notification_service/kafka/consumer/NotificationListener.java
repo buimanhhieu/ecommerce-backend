@@ -11,6 +11,9 @@ import com.ecommerce.notification_service.kafka.event.PaymentSuccessEvent;
 import com.ecommerce.notification_service.kafka.event.ProductCreatedEvent;
 import com.ecommerce.notification_service.kafka.event.SellerApplicationDecidedEvent;
 import com.ecommerce.notification_service.kafka.event.UserBannedEvent;
+import com.ecommerce.notification_service.kafka.event.UserUnbannedEvent;
+import com.ecommerce.notification_service.kafka.event.UserWarnedEvent;
+import com.ecommerce.notification_service.kafka.event.BanAppealSubmittedEvent;
 import com.ecommerce.notification_service.service.NotificationService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -18,6 +21,7 @@ import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Service;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 
 @Service
 @Slf4j
@@ -27,6 +31,7 @@ public class NotificationListener {
     private final NotificationService notificationService;
     private final JavaMailSender mailSender;
     private final UserClient userClient;
+    private final SimpMessagingTemplate messagingTemplate;
 
     // Lắng nghe sự kiện sản phẩm mới được đăng
     @KafkaListener(topics = "product_events", groupId = "notification-group")
@@ -257,6 +262,105 @@ public class NotificationListener {
                 log.error("[EMAIL] Failed to send ban email to {}: {}", event.getEmail(), e.getMessage());
             }
         }
+    }
+
+    @KafkaListener(topics = "user_warned", groupId = "notification-group")
+    public void onUserWarned(com.ecommerce.notification_service.kafka.event.UserWarnedEvent event) {
+        log.info("[KAFKA] User warned: userId={} email={} warningNumber={}", event.getUserId(), event.getEmail(), event.getWarningNumber());
+
+        // 1. In-app notification - Vô hiệu hóa theo yêu cầu: Cảnh cáo chỉ gửi về email, không hiện in-app
+        /*
+        notificationService.createAndSaveNotification(
+                NotificationRequest.builder()
+                        .userId(event.getUserId())
+                        .type(NotificationType.USER_WARNED)
+                        .title("Cảnh cáo vi phạm (Lần " + event.getWarningNumber() + ")")
+                        .message("Tài khoản của bạn nhận được cảnh cáo do vi phạm. Bạn có 3 ngày để gửi đơn kháng nghị nếu đây là sự nhầm lẫn. Lý do: " + (event.getReason() != null ? event.getReason() : ""))
+                        .build()
+        );
+        */
+
+        // 2. Email notification
+        if (event.getEmail() != null) {
+            try {
+                SimpleMailMessage mail = new SimpleMailMessage();
+                mail.setTo(event.getEmail());
+                mail.setSubject("ZORA — Cảnh cáo vi phạm tài khoản (Lần " + event.getWarningNumber() + ")");
+                mail.setText("Xin chào " + (event.getName() != null ? event.getName() : "bạn") + ",\n\n"
+                        + "Tài khoản ZORA của bạn đã nhận một cảnh cáo do vi phạm tiêu chuẩn cộng đồng.\n"
+                        + (event.getReason() != null ? "Lý do: " + event.getReason() + "\n\n" : "\n")
+                        + "Bạn có 3 ngày để gửi đơn kháng nghị tại trang Hồ sơ cá nhân nếu đây là sự nhầm lẫn.\n\n"
+                        + "Trân trọng,\nĐội ngũ ZORA");
+                mailSender.send(mail);
+                log.info("[EMAIL] Warning notification sent to {}", event.getEmail());
+            } catch (Exception e) {
+                log.error("[EMAIL] Failed to send warning email to {}: {}", event.getEmail(), e.getMessage());
+            }
+        }
+    }
+    @KafkaListener(topics = "user_unbanned", groupId = "notification-group")
+    public void onUserUnbanned(com.ecommerce.notification_service.kafka.event.UserUnbannedEvent event) {
+        log.info("[KAFKA] User unbanned: userId={}", event.getUserId());
+
+        // Get email of the user first
+        String email = null;
+        UserClient.UserInfo user = null;
+        try {
+            user = userClient.getById(event.getUserId());
+            if (user != null) {
+                email = user.email();
+            }
+        } catch (Exception e) {
+            log.error("Failed to fetch user info for unban: {}", e.getMessage());
+        }
+
+        // 1. In-app notification
+        notificationService.createAndSaveNotification(
+                NotificationRequest.builder()
+                        .userId(event.getUserId())
+                        .email(email) // Pass email so we can push to email topic!
+                        .type(NotificationType.SYSTEM_ALERT)
+                        .title("Tài khoản đã được mở khóa")
+                        .message("Tài khoản của bạn đã được mở khóa. Bạn có thể tiếp tục sử dụng dịch vụ."
+                                + (event.getReason() != null ? " Lý do: " + event.getReason() : ""))
+                        .build()
+        );
+
+        // 2. Email notification
+        if (user != null && user.email() != null) {
+            try {
+                SimpleMailMessage mail = new SimpleMailMessage();
+                mail.setTo(user.email());
+                mail.setSubject("ZORA — Tài khoản của bạn đã được mở khóa");
+                mail.setText("Xin chào " + (user.fullName() != null ? user.fullName() : "bạn") + ",\n\n"
+                        + "Tài khoản ZORA của bạn đã được mở khóa.\n"
+                        + (event.getReason() != null ? "Lý do: " + event.getReason() + "\n" : "")
+                        + "\nBạn có thể đăng nhập và tiếp tục sử dụng dịch vụ bình thường.\n\n"
+                        + "Trân trọng,\nĐội ngũ ZORA");
+                mailSender.send(mail);
+                log.info("[EMAIL] Unban notification sent to {}", user.email());
+            } catch (Exception e) {
+                log.error("[EMAIL] Failed to send unban email to {}: {}", user.email(), e.getMessage());
+            }
+        }
+    }
+
+    @KafkaListener(topics = "ban_appeal_submitted", groupId = "notification-group")
+    public void onBanAppealSubmitted(com.ecommerce.notification_service.kafka.event.BanAppealSubmittedEvent event) {
+        log.info("[KAFKA] Ban appeal submitted: email={} reason={}", event.getEmail(), event.getReason());
+
+        com.ecommerce.notification_service.dto.response.NotificationResponse response = 
+            com.ecommerce.notification_service.dto.response.NotificationResponse.builder()
+                .id("appeal-" + event.getAppealId())
+                .type(NotificationType.SYSTEM_ALERT)
+                .title("Đơn kháng nghị mới")
+                .message("Tài khoản " + event.getEmail() + " đã gửi đơn kháng nghị mới: " + event.getReason())
+                .isRead(false)
+                .createdAt(java.time.LocalDateTime.now())
+                .build();
+
+        messagingTemplate.convertAndSend("/topic/notifications/admin", response);
+        log.info("🔔 [WS] Pushed admin notification for appeal to /topic/notifications/admin");
     }
 
 }
