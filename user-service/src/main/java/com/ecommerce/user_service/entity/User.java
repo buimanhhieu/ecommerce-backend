@@ -53,4 +53,11 @@ public class User {
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;
+
+    @Column(name = "chat_ban_until")
+    private LocalDateTime chatBanUntil;
+
+    @Column(name = "warning_count")
+    @Builder.Default
+    private Integer warningCount = 0;
 }

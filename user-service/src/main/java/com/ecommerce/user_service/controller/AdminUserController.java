@@ -35,6 +35,7 @@ public class AdminUserController {
     private final UserRepository userRepository;
     private final AuditLogRepository auditLogRepository;
     private final SellerApplicationRepository sellerApplicationRepository;
+    private final com.ecommerce.user_service.repository.UserWarningRepository userWarningRepository;
     private final RestTemplate restTemplate;
     private final KafkaTemplate<String, Object> kafkaTemplate;
 
@@ -154,10 +155,49 @@ public class AdminUserController {
                     .name(user.getName())
                     .reason(request.getReason())
                     .build());
+        } else if ("ACTIVE".equals(newStatus) && "BANNED".equals(oldStatus)) {
+            kafkaTemplate.send("user_unbanned", com.ecommerce.user_service.kafka.event.UserUnbannedEvent.builder()
+                    .userId(userId)
+                    .reason(request.getReason())
+                    .build());
         }
 
         log.info("[ADMIN] Changed status userId={} {} -> {} by adminId={}", userId, oldStatus, newStatus, adminId);
         return ResponseEntity.ok(toAdminResponse(user));
+    }
+
+    @PostMapping("/{userId}/warning")
+    public ResponseEntity<?> issueWarning(
+            @RequestHeader(value = "X-Role", defaultValue = "") String role,
+            @RequestHeader(value = "X-User-Id", required = false) String adminId,
+            @PathVariable String userId,
+            @RequestBody Map<String, String> payload) {
+        if (!isAdmin(adminId, role)) return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        User user = userRepository.findByUserId(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found: " + userId));
+        
+        int currentWarningCount = user.getWarningCount() != null ? user.getWarningCount() : 0;
+        user.setWarningCount(currentWarningCount + 1);
+        userRepository.save(user);
+
+        com.ecommerce.user_service.entity.UserWarning warning = com.ecommerce.user_service.entity.UserWarning.builder()
+                .userId(userId)
+                .warningNumber(user.getWarningCount())
+                .reason(payload.get("reason"))
+                .status("PENDING_APPEAL")
+                .expiresAt(LocalDateTime.now().plusDays(3))
+                .build();
+        userWarningRepository.save(warning);
+
+        kafkaTemplate.send("user_warned", com.ecommerce.user_service.kafka.event.UserWarnedEvent.builder()
+                .userId(userId)
+                .email(user.getEmail())
+                .name(user.getName())
+                .warningNumber(user.getWarningCount())
+                .reason(payload.get("reason"))
+                .build());
+
+        return ResponseEntity.ok(warning);
     }
 
     private void updateAuthServiceRole(String userId, String newRole) {
