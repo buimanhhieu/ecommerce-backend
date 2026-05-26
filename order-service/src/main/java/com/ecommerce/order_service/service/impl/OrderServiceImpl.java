@@ -49,7 +49,7 @@ public class OrderServiceImpl implements OrderService {
     @Override
     public OrderResponse create(OrderRequest request, String userId) {
         // 1. Validate stock — HTTP call outside any DB transaction (Circuit Breaker)
-        orderValidator.validateStock(request);
+        Map<String, Double> commissionRates = orderValidator.validateStock(request);
 
         // 2. Pure calculations — no I/O (chỉ tính subtotal items, fee/discount cộng sau)
         double subtotal = orderCalculator.calculateTotal(request.getItems(), 0.0, 0.0);
@@ -97,7 +97,7 @@ public class OrderServiceImpl implements OrderService {
 
         // 3. Atomic DB write: order + items + outbox event (single transaction, NO HTTP)
         Order savedOrder = persistenceHandler.persist(request, userId, totalPrice, address, voucherId,
-                discount > 0 ? discount : null, shippingFee);
+                discount > 0 ? discount : null, shippingFee, commissionRates);
 
         // 3b. Increment voucher usage
         if (voucherId != null) {
@@ -288,7 +288,8 @@ public class OrderServiceImpl implements OrderService {
                 String releaseUrl = userServiceUrl + "/api/v1/internal/wallets/escrow/release";
                 String sellerId = order.getItems().isEmpty() ? "UNKNOWN_SELLER" : order.getItems().get(0).getSellerId();
                 double amount = order.getTotalPrice() - (order.getDiscountAmount() != null ? order.getDiscountAmount() : 0);
-                double sellerAmount = amount * 0.95; // 95%
+                double commission = order.getTotalCommissionFee() != null ? order.getTotalCommissionFee() : amount * 0.05;
+                double sellerAmount = amount - commission;
                 Map<String, Object> request = java.util.Map.of(
                         "orderId", order.getId(),
                         "sellerId", sellerId,

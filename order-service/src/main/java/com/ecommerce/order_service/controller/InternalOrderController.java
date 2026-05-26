@@ -65,9 +65,11 @@ public class InternalOrderController {
         // 3. Gọi User Service để cộng tiền Tạm giữ (Escrow) vào ví Seller
         try {
             String settlementUrl = userServiceUrl + "/api/v1/internal/wallets/settlement";
+            Double commission = order.getTotalCommissionFee() != null ? order.getTotalCommissionFee() : totalPaid * 0.05;
             Map<String, Object> settlementRequest = Map.of(
                     "orderId", orderId,
                     "totalAmount", totalPaid,
+                    "commissionFee", commission,
                     "sellerId", getSellerIdFromOrder(order)
             );
             restTemplate.postForEntity(settlementUrl, settlementRequest, Void.class);

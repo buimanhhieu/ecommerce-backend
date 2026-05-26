@@ -24,8 +24,8 @@ public class InternalWalletController {
         Double totalAmount = Double.valueOf(request.get("totalAmount").toString());
         String sellerId = (String) request.get("sellerId");
         
-        // Cấu hình tỷ lệ hoa hồng (Giả sử Admin thu 5%)
-        Double commissionFee = totalAmount * 0.05;
+        Object commissionObj = request.get("commissionFee");
+        Double commissionFee = commissionObj != null ? Double.valueOf(commissionObj.toString()) : totalAmount * 0.05;
         Double sellerAmount = totalAmount - commissionFee;
 
         log.info("Starting settlement for Order: {}. Admin Fee: {}, Seller Escrow: {}", orderId, commissionFee, sellerAmount);
