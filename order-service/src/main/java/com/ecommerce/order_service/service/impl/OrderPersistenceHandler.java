@@ -68,7 +68,8 @@ class OrderPersistenceHandler {
         orderRepository.save(order);
 
         // Save outbox event in the same transaction — Kafka publish happens after commit
-        orderEventPublisher.scheduleOrderCreated(order.getId(), userId, totalPrice);
+        String sellerId = items.isEmpty() ? null : items.get(0).getSellerId();
+        orderEventPublisher.scheduleOrderCreated(order.getId(), userId, sellerId, totalPrice);
 
         return order;
     }

@@ -37,9 +37,9 @@ public interface OrderService {
 
     OrderResponse sellerApproveRefund(String orderId, String sellerId);
 
-    OrderResponse approveRefund(String orderId);
+    OrderResponse approveRefund(String orderId, String adminNote);
 
-    OrderResponse rejectRefund(String id);
+    OrderResponse rejectRefund(String id, String adminNote);
 
     SellerStatsResponse getSellerStats(String sellerId);
 

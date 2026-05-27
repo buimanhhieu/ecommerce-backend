@@ -21,11 +21,12 @@ public class OrderEventPublisher {
      * Saves an outbox event in the same DB transaction as the order.
      * The OutboxWorker will pick it up and publish to Kafka after commit.
      */
-    public void scheduleOrderCreated(String orderId, String userId, Double totalPrice) {
+    public void scheduleOrderCreated(String orderId, String userId, String sellerId, Double totalPrice) {
         try {
             OrderCreatedEvent event = OrderCreatedEvent.builder()
                     .orderId(orderId)
                     .userId(userId)
+                    .sellerId(sellerId)
                     .totalPrice(totalPrice)
                     .build();
             OutboxEvent outbox = OutboxEvent.builder()
@@ -39,12 +40,14 @@ public class OrderEventPublisher {
         }
     }
 
-    public void scheduleOrderStatusChanged(String orderId, String userId, String status) {
+    public void scheduleOrderStatusChanged(String orderId, String userId, String sellerId, String status, String note) {
         try {
             OrderStatusChangedEvent event = OrderStatusChangedEvent.builder()
                     .orderId(orderId)
                     .userId(userId)
+                    .sellerId(sellerId)
                     .status(status)
+                    .note(note)
                     .build();
             OutboxEvent outbox = OutboxEvent.builder()
                     .aggregateId(orderId)

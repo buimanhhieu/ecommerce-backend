@@ -90,12 +90,12 @@ public class InternalOrderController {
 
     @PostMapping("/{id}/refund/approve")
     public ResponseEntity<OrderResponse> approveRefund(@PathVariable String id) {
-        return ResponseEntity.ok(orderService.approveRefund(id));
+        return ResponseEntity.ok(orderService.approveRefund(id, "Hệ thống tự động đồng ý hoàn tiền (Internal)."));
     }
 
     @PostMapping("/{id}/refund/reject")
     public ResponseEntity<OrderResponse> rejectRefund(@PathVariable String id) {
-        return ResponseEntity.ok(orderService.rejectRefund(id));
+        return ResponseEntity.ok(orderService.rejectRefund(id, "Hệ thống tự động từ chối hoàn tiền (Internal)."));
     }
 
     private String getSellerIdFromOrder(Order order) {
