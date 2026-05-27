@@ -66,10 +66,13 @@ public class InternalOrderController {
         try {
             String settlementUrl = userServiceUrl + "/api/v1/internal/wallets/settlement";
             Double commission = order.getTotalCommissionFee() != null ? order.getTotalCommissionFee() : totalPaid * 0.05;
+            Double shippingFee = order.getShippingFee() != null ? order.getShippingFee() : 0.0;
             Map<String, Object> settlementRequest = Map.of(
                     "orderId", orderId,
                     "totalAmount", totalPaid,
                     "commissionFee", commission,
+                    "shippingFee", shippingFee,
+                    "isDirectAvailable", false,
                     "sellerId", getSellerIdFromOrder(order)
             );
             restTemplate.postForEntity(settlementUrl, settlementRequest, Void.class);

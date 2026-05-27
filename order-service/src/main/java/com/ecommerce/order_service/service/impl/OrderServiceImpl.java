@@ -282,22 +282,39 @@ public class OrderServiceImpl implements OrderService {
 
         OrderResponse response = mapToResponse(repository.save(order));
         orderEventPublisher.scheduleOrderStatusChanged(order.getId(), order.getUserId(), order.getStatus());
-        // Kích hoạt giải phóng tiền (Phase 6)
+        // Kích hoạt giải phóng tiền hoặc nạp tiền
         if ("PAID".equals(order.getPaymentStatus())) {
             try {
-                String releaseUrl = userServiceUrl + "/api/v1/internal/wallets/escrow/release";
                 String sellerId = order.getItems().isEmpty() ? "UNKNOWN_SELLER" : order.getItems().get(0).getSellerId();
                 double amount = order.getTotalPrice() - (order.getDiscountAmount() != null ? order.getDiscountAmount() : 0);
                 double commission = order.getTotalCommissionFee() != null ? order.getTotalCommissionFee() : amount * 0.05;
-                double sellerAmount = amount - commission;
-                Map<String, Object> request = java.util.Map.of(
-                        "orderId", order.getId(),
-                        "sellerId", sellerId,
-                        "amount", sellerAmount
-                );
-                restTemplate.postForEntity(releaseUrl, request, Void.class);
+                double shippingFee = order.getShippingFee() != null ? order.getShippingFee() : 0.0;
+                
+                if ("COD".equals(order.getPaymentMethod())) {
+                    // COD: Tiền chưa có trong hệ thống, gọi Settlement để đưa thẳng tiền vào Ví Khả Dụng
+                    String settlementUrl = userServiceUrl + "/api/v1/internal/wallets/settlement";
+                    Map<String, Object> request = java.util.Map.of(
+                            "orderId", order.getId(),
+                            "totalAmount", amount,
+                            "commissionFee", commission,
+                            "shippingFee", shippingFee,
+                            "isDirectAvailable", true,
+                            "sellerId", sellerId
+                    );
+                    restTemplate.postForEntity(settlementUrl, request, Void.class);
+                } else {
+                    // Stripe/Online: Tiền đã ở trong Tạm Giữ, chỉ việc giải phóng phần của Seller
+                    String releaseUrl = userServiceUrl + "/api/v1/internal/wallets/escrow/release";
+                    double sellerAmount = amount - commission - shippingFee;
+                    Map<String, Object> request = java.util.Map.of(
+                            "orderId", order.getId(),
+                            "sellerId", sellerId,
+                            "amount", sellerAmount
+                    );
+                    restTemplate.postForEntity(releaseUrl, request, Void.class);
+                }
             } catch (Exception e) {
-                log.error("Failed to release escrow for order {}", order.getId(), e);
+                log.error("Failed to process wallet settlement/release for order {}", order.getId(), e);
             }
         }
 
