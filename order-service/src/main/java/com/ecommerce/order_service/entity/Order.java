@@ -35,6 +35,9 @@ public class Order {
     private String shippingProvider;
     private LocalDate estimatedDeliveryDate;
     private LocalDateTime deliveredAt;
+    
+    @Column(name = "dispute_reason", length = 500)
+    private String disputeReason;
 
     @Column(name = "voucher_id", length = 36)
     private String voucherId;

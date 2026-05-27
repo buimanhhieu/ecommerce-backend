@@ -2,8 +2,10 @@ package com.ecommerce.order_service.controller;
 
 import com.ecommerce.order_service.entity.Order;
 import com.ecommerce.order_service.entity.PaymentTransaction;
+import com.ecommerce.order_service.dto.response.OrderResponse;
 import com.ecommerce.order_service.repository.OrderRepository;
 import com.ecommerce.order_service.repository.PaymentTransactionRepository;
+import com.ecommerce.order_service.service.OrderService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -23,6 +25,7 @@ public class InternalOrderController {
     private final OrderRepository orderRepository;
     private final PaymentTransactionRepository paymentTransactionRepository;
     private final RestTemplate restTemplate;
+    private final OrderService orderService;
 
     @Value("${services.user-url}")
     private String userServiceUrl;
@@ -67,8 +70,10 @@ public class InternalOrderController {
             String settlementUrl = userServiceUrl + "/api/v1/internal/wallets/settlement";
             Double commission = order.getTotalCommissionFee() != null ? order.getTotalCommissionFee() : totalPaid * 0.05;
             Double shippingFee = order.getShippingFee() != null ? order.getShippingFee() : 0.0;
+            String orderName = getOrderName(order);
             Map<String, Object> settlementRequest = Map.of(
                     "orderId", orderId,
+                    "orderName", orderName,
                     "totalAmount", totalPaid,
                     "commissionFee", commission,
                     "shippingFee", shippingFee,
@@ -83,10 +88,31 @@ public class InternalOrderController {
         return ResponseEntity.ok().build();
     }
 
+    @PostMapping("/{id}/refund/approve")
+    public ResponseEntity<OrderResponse> approveRefund(@PathVariable String id) {
+        return ResponseEntity.ok(orderService.approveRefund(id));
+    }
+
+    @PostMapping("/{id}/refund/reject")
+    public ResponseEntity<OrderResponse> rejectRefund(@PathVariable String id) {
+        return ResponseEntity.ok(orderService.rejectRefund(id));
+    }
+
     private String getSellerIdFromOrder(Order order) {
         if (order.getItems() != null && !order.getItems().isEmpty()) {
             return order.getItems().get(0).getSellerId();
         }
         return "UNKNOWN_SELLER";
+    }
+
+    private String getOrderName(Order order) {
+        if (order.getItems() == null || order.getItems().isEmpty()) {
+            return order.getId();
+        }
+        String name = order.getItems().get(0).getProductName();
+        if (order.getItems().size() > 1) {
+            name += " và " + (order.getItems().size() - 1) + " sản phẩm khác";
+        }
+        return name;
     }
 }

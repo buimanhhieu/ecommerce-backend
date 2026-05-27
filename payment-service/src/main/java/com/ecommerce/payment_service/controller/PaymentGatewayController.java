@@ -170,4 +170,23 @@ public class PaymentGatewayController {
             return ResponseEntity.badRequest().build();
         }
     }
+
+    @PostMapping("/refund")
+    public ResponseEntity<Void> processRefund(@RequestBody Map<String, Object> request) {
+        try {
+            String method = (String) request.get("method");
+            String transactionId = (String) request.get("transactionId");
+            Double amount = Double.valueOf(request.get("amount").toString());
+
+            log.info("Processing external gateway REFUND for {} - TxnId: {}, Amount: {}", method, transactionId, amount);
+            
+            PaymentStrategy strategy = strategyFactory.getStrategy(method);
+            strategy.processRefund(transactionId, amount);
+            
+            return ResponseEntity.ok().build();
+        } catch (Exception e) {
+            log.error("Gateway Refund failed", e);
+            return ResponseEntity.badRequest().build();
+        }
+    }
 }

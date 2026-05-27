@@ -33,6 +33,14 @@ public interface OrderService {
 
     OrderResponse updatePaymentStatus(String id, String paymentStatus);
 
+    OrderResponse requestDispute(String orderId, String buyerId, String reason);
+
+    OrderResponse sellerApproveRefund(String orderId, String sellerId);
+
+    OrderResponse approveRefund(String orderId);
+
+    OrderResponse rejectRefund(String id);
+
     SellerStatsResponse getSellerStats(String sellerId);
 
     List<RevenueDataPointResponse> getSellerRevenue(String sellerId, String range);

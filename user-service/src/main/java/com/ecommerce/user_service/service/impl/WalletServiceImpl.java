@@ -49,12 +49,39 @@ public class WalletServiceImpl implements WalletService {
 
     @Override
     @Transactional
+    public void subtractAvailableBalance(String userId, Double amount, String description, String orderId) {
+        Wallet wallet = getWallet(userId);
+        if (wallet.getAvailableBalance() < amount) {
+            log.warn("Available balance is insufficient for deduction. Proceeding to negative or handling outside.");
+            // Tùy nghiệp vụ, có thể cho phép âm ví hoặc throw exception. Tạm thời vẫn cho trừ (có thể âm)
+        }
+        wallet.setAvailableBalance(wallet.getAvailableBalance() - amount);
+        walletRepository.save(wallet);
+
+        createTransaction(wallet.getId(), -amount, "DEDUCT", description, orderId);
+    }
+
+    @Override
+    @Transactional
     public void addEscrowBalance(String userId, Double amount, String description, String orderId) {
         Wallet wallet = getWallet(userId);
         wallet.setEscrowBalance(wallet.getEscrowBalance() + amount);
         walletRepository.save(wallet);
 
         createTransaction(wallet.getId(), amount, "ESCROW_DEPOSIT", description, orderId);
+    }
+
+    @Override
+    @Transactional
+    public void subtractEscrowBalance(String userId, Double amount, String description, String orderId) {
+        Wallet wallet = getWallet(userId);
+        if (wallet.getEscrowBalance() < amount) {
+            log.warn("Escrow balance is insufficient for deduction.");
+        }
+        wallet.setEscrowBalance(wallet.getEscrowBalance() - amount);
+        walletRepository.save(wallet);
+
+        createTransaction(wallet.getId(), -amount, "ESCROW_DEDUCT", description, orderId);
     }
 
     @Override

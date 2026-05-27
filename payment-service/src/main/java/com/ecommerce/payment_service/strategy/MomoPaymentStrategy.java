@@ -145,6 +145,60 @@ public class MomoPaymentStrategy implements PaymentStrategy {
         }
     }
 
+    @Override
+    public void processRefund(String transactionId, Double amount) throws Exception {
+        String refundEndpoint = "https://test-payment.momo.vn/v2/gateway/api/refund";
+        String requestId = UUID.randomUUID().toString();
+        String orderId = "REFUND_" + System.currentTimeMillis(); 
+        String description = "Hoan tien giao dich " + transactionId;
+        Long refundAmount = Math.round(amount);
+
+        // Chuẩn bị chuỗi dữ liệu gốc để băm chữ ký hoàn tiền (Alphabetical order)
+        String rawSignature = "accessKey=" + accessKey +
+                "&amount=" + refundAmount +
+                "&description=" + description +
+                "&orderId=" + orderId +
+                "&partnerCode=" + partnerCode +
+                "&requestId=" + requestId +
+                "&transId=" + transactionId;
+
+        String signature = signHmacSHA256(rawSignature, secretKey);
+
+        Map<String, Object> requestBody = new HashMap<>();
+        requestBody.put("partnerCode", partnerCode);
+        requestBody.put("orderId", orderId);
+        requestBody.put("requestId", requestId);
+        requestBody.put("amount", refundAmount);
+        
+        // Cố gắng ép kiểu sang số nguyên, nếu test MOCK thì để 0
+        try {
+            requestBody.put("transId", Long.parseLong(transactionId));
+        } catch (NumberFormatException e) {
+            requestBody.put("transId", 0L);
+            log.warn("Lỗi ép kiểu transId sang số, MoMo sẽ báo lỗi nếu không truyền đúng transId thật.");
+        }
+        
+        requestBody.put("lang", "vi");
+        requestBody.put("description", description);
+        requestBody.put("signature", signature);
+
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        HttpEntity<Map<String, Object>> entity = new HttpEntity<>(requestBody, headers);
+
+        try {
+            Map<String, Object> response = restTemplate.postForObject(refundEndpoint, entity, Map.class);
+            log.info("MoMo Refund Response: {}", response);
+            if (response != null && !"0".equals(String.valueOf(response.get("resultCode")))) {
+                log.error("MoMo Refund failed: {}", response.get("message"));
+                throw new RuntimeException("MoMo Refund failed: " + response.get("message"));
+            }
+        } catch (Exception e) {
+            log.error("Error processing MoMo Refund", e);
+            throw e;
+        }
+    }
+
     private String signHmacSHA256(String data, String secretKey) throws Exception {
         SecretKeySpec secretKeySpec = new SecretKeySpec(secretKey.getBytes(StandardCharsets.UTF_8), "HmacSHA256");
         Mac mac = Mac.getInstance("HmacSHA256");
