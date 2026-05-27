@@ -10,6 +10,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
+
 @RestController
 @RequestMapping("/users/shops")
 @RequiredArgsConstructor
@@ -59,5 +61,12 @@ public class ShopController {
             @PathVariable("sellerId") String sellerId,
             @RequestHeader(value = "X-User-Id", required = false) String userId) {
         return ResponseEntity.ok(followService.getStatus(sellerId, userId));
+    }
+
+    @GetMapping("/followed")
+    public ResponseEntity<List<ShopInfoResponse>> getFollowedShops(
+            @RequestHeader(value = "X-User-Id", required = false) String userId) {
+        if (userId == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        return ResponseEntity.ok(followService.getFollowedShops(userId));
     }
 }
