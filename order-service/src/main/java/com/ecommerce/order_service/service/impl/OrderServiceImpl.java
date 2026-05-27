@@ -11,6 +11,8 @@ import com.ecommerce.order_service.entity.Order;
 import com.ecommerce.order_service.entity.ShippingAddress;
 import com.ecommerce.order_service.exception.CustomException;
 import com.ecommerce.order_service.repository.OrderRepository;
+import com.ecommerce.order_service.repository.PaymentTransactionRepository;
+import com.ecommerce.order_service.entity.PaymentTransaction;
 import com.ecommerce.order_service.service.OrderService;
 import com.ecommerce.order_service.service.VoucherService;
 import lombok.RequiredArgsConstructor;
@@ -32,6 +34,7 @@ import java.util.Map;
 public class OrderServiceImpl implements OrderService {
 
     private final OrderRepository repository;
+    private final PaymentTransactionRepository paymentTransactionRepository;
     private final OrderCalculator orderCalculator;
     private final OrderValidator orderValidator;
     private final OrderPersistenceHandler persistenceHandler;
@@ -45,6 +48,9 @@ public class OrderServiceImpl implements OrderService {
 
     @Value("${services.user-url}")
     private String userServiceUrl;
+
+    @Value("${services.payment-url:http://payment-service:8080}")
+    private String paymentServiceUrl;
 
     @Override
     public OrderResponse create(OrderRequest request, String userId) {
@@ -171,7 +177,7 @@ public class OrderServiceImpl implements OrderService {
         Order order = repository.findById(id)
                 .orElseThrow(() -> new CustomException("Order not found", HttpStatus.NOT_FOUND));
 
-        List<String> validStatuses = List.of("PENDING", "CONFIRMED", "SHIPPING", "DELIVERED", "CANCELLED");
+        List<String> validStatuses = List.of("PENDING", "CONFIRMED", "SHIPPING", "DELIVERED", "CANCELLED", "DISPUTED", "REFUNDED");
         if (!validStatuses.contains(status)) {
             throw new CustomException("Invalid order status: " + status, HttpStatus.BAD_REQUEST);
         }
@@ -293,8 +299,10 @@ public class OrderServiceImpl implements OrderService {
                 if ("COD".equals(order.getPaymentMethod())) {
                     // COD: Tiền chưa có trong hệ thống, gọi Settlement để đưa thẳng tiền vào Ví Khả Dụng
                     String settlementUrl = userServiceUrl + "/api/v1/internal/wallets/settlement";
+                    String orderName = getOrderName(order);
                     Map<String, Object> request = java.util.Map.of(
                             "orderId", order.getId(),
+                            "orderName", orderName,
                             "totalAmount", amount,
                             "commissionFee", commission,
                             "shippingFee", shippingFee,
@@ -306,8 +314,10 @@ public class OrderServiceImpl implements OrderService {
                     // Stripe/Online: Tiền đã ở trong Tạm Giữ, chỉ việc giải phóng phần của Seller
                     String releaseUrl = userServiceUrl + "/api/v1/internal/wallets/escrow/release";
                     double sellerAmount = amount - commission - shippingFee;
+                    String orderName = getOrderName(order);
                     Map<String, Object> request = java.util.Map.of(
                             "orderId", order.getId(),
+                            "orderName", orderName,
                             "sellerId", sellerId,
                             "amount", sellerAmount
                     );
@@ -318,6 +328,169 @@ public class OrderServiceImpl implements OrderService {
             }
         }
 
+        return response;
+    }
+
+    @Override
+    @Transactional
+    public OrderResponse requestDispute(String id, String buyerId, String reason) {
+        Order order = repository.findById(id)
+                .orElseThrow(() -> new CustomException("Order not found", HttpStatus.NOT_FOUND));
+
+        if (!order.getUserId().equals(buyerId)) {
+            throw new CustomException("Access denied", HttpStatus.FORBIDDEN);
+        }
+
+        if (!"SHIPPING".equals(order.getStatus()) && !"DELIVERED".equals(order.getStatus())) {
+            throw new CustomException("Chỉ có thể khiếu nại đơn hàng đang giao hoặc đã giao", HttpStatus.BAD_REQUEST);
+        }
+
+        order.setStatus("DISPUTED");
+        order.setDisputeReason(reason);
+        
+        OrderResponse response = mapToResponse(repository.save(order));
+        orderEventPublisher.scheduleOrderStatusChanged(order.getId(), order.getUserId(), order.getStatus());
+        return response;
+    }
+
+    @Override
+    @Transactional
+    public OrderResponse sellerApproveRefund(String orderId, String sellerId) {
+        Order order = repository.findById(orderId)
+                .orElseThrow(() -> new CustomException("Order not found", HttpStatus.NOT_FOUND));
+
+        // Kiểm tra quyền sở hữu của Seller (Đơn này có thuộc về Seller đang bấm hay không)
+        String actualSellerId = order.getItems().get(0).getSellerId();
+        if (!actualSellerId.equals(sellerId)) {
+            throw new CustomException("You do not have permission to approve refund for this order", HttpStatus.FORBIDDEN);
+        }
+
+        // Nếu hợp lệ, gọi hàm approveRefund lõi của hệ thống
+        return approveRefund(orderId);
+    }
+
+    @Override
+    @Transactional
+    public OrderResponse approveRefund(String id) {
+        Order order = repository.findById(id)
+                .orElseThrow(() -> new CustomException("Order not found", HttpStatus.NOT_FOUND));
+
+        if (!"DISPUTED".equals(order.getStatus())) {
+            throw new CustomException("Chỉ có thể hoàn tiền cho đơn hàng đang bị khiếu nại", HttpStatus.BAD_REQUEST);
+        }
+
+        order.setStatus("REFUNDED");
+        order.setPaymentStatus("REFUNDED");
+
+        try {
+            String sellerId = order.getItems().isEmpty() ? "UNKNOWN_SELLER" : order.getItems().get(0).getSellerId();
+            double amount = order.getTotalPrice();
+            double commission = order.getTotalCommissionFee() != null ? order.getTotalCommissionFee() : amount * 0.05;
+            double shippingFee = order.getShippingFee() != null ? order.getShippingFee() : 0.0;
+            
+            // Gọi API Rollback Refund của User Service
+            String refundUrl = userServiceUrl + "/api/v1/internal/wallets/refund";
+            String orderName = getOrderName(order);
+            Map<String, Object> request = java.util.Map.of(
+                    "orderId", order.getId(),
+                    "orderName", orderName,
+                    "buyerId", order.getUserId(),
+                    "sellerId", sellerId,
+                    "paymentMethod", order.getPaymentMethod(),
+                    "totalAmount", amount,
+                    "commissionFee", commission,
+                    "shippingFee", shippingFee
+            );
+            restTemplate.postForEntity(refundUrl, request, Void.class);
+            
+            // Giai đoạn 3: Gọi cổng Stripe/MoMo qua Payment Service
+            // Bỏ qua COD và PAYOS vì 2 phương thức này đã được hoàn tiền thẳng vào Ví Người Mua ở User Service
+            if ("STRIPE".equalsIgnoreCase(order.getPaymentMethod()) || "MOMO".equalsIgnoreCase(order.getPaymentMethod())) {
+                String paymentGatewayRefundUrl = paymentServiceUrl + "/payments/refund";
+                
+                // Trích xuất mã giao dịch gốc (Provider Transaction ID) từ Database
+                String realTransactionId = paymentTransactionRepository.findByOrderId(order.getId())
+                        .map(PaymentTransaction::getProviderTransactionId)
+                        .orElse(order.getId()); // Fallback dùng orderId nếu không tìm thấy (chỉ xảy ra khi data bị lỗi)
+
+                Map<String, Object> gatewayRequest = java.util.Map.of(
+                        "method", order.getPaymentMethod(),
+                        "transactionId", realTransactionId,
+                        "amount", amount
+                );
+                
+                try {
+                    restTemplate.postForEntity(paymentGatewayRefundUrl, gatewayRequest, Void.class);
+                    log.info("Successfully requested Gateway Refund for Order {}", order.getId());
+                } catch (Exception ex) {
+                    log.error("Warning: Gateway refund failed for Order {}. Manual refund might be required.", order.getId(), ex);
+                    // Không ném Exception để tiền Ví Nội Bộ vẫn được xử lý. Admin sẽ đối soát Gateway sau.
+                }
+            }
+            
+        } catch (Exception e) {
+            log.error("Failed to process refund rollback for order {}", order.getId(), e);
+            throw new CustomException("Lỗi hệ thống khi hoàn tiền ví", HttpStatus.INTERNAL_SERVER_ERROR);
+        }
+
+        OrderResponse response = mapToResponse(repository.save(order));
+        orderEventPublisher.scheduleOrderStatusChanged(order.getId(), order.getUserId(), order.getStatus());
+        return response;
+    }
+
+    @Override
+    @Transactional
+    public OrderResponse rejectRefund(String id) {
+        Order order = repository.findById(id)
+                .orElseThrow(() -> new CustomException("Order not found", HttpStatus.NOT_FOUND));
+
+        if (!"DISPUTED".equals(order.getStatus())) {
+            throw new CustomException("Chỉ có thể từ chối khiếu nại của đơn hàng DISPUTED", HttpStatus.BAD_REQUEST);
+        }
+
+        // Bác bỏ khiếu nại -> Đơn hàng coi như đã giao xong
+        order.setStatus("DELIVERED");
+
+        OrderResponse response = mapToResponse(repository.save(order));
+        orderEventPublisher.scheduleOrderStatusChanged(order.getId(), order.getUserId(), order.getStatus());
+        
+        // Kích hoạt lại quá trình thanh toán cho Seller y như hàm confirmDelivery bình thường
+        if ("PAID".equals(order.getPaymentStatus())) {
+            try {
+                String sellerId = order.getItems().isEmpty() ? "UNKNOWN_SELLER" : order.getItems().get(0).getSellerId();
+                double amount = order.getTotalPrice();
+                double commission = order.getTotalCommissionFee() != null ? order.getTotalCommissionFee() : amount * 0.05;
+                double shippingFee = order.getShippingFee() != null ? order.getShippingFee() : 0.0;
+                
+                if ("COD".equals(order.getPaymentMethod())) {
+                    String settlementUrl = userServiceUrl + "/api/v1/internal/wallets/settlement";
+                    String orderName = getOrderName(order);
+                    Map<String, Object> request = java.util.Map.of(
+                            "orderId", order.getId(),
+                            "orderName", orderName,
+                            "totalAmount", amount,
+                            "commissionFee", commission,
+                            "shippingFee", shippingFee,
+                            "isDirectAvailable", true,
+                            "sellerId", sellerId
+                    );
+                    restTemplate.postForEntity(settlementUrl, request, Void.class);
+                } else {
+                    String releaseUrl = userServiceUrl + "/api/v1/internal/wallets/escrow/release";
+                    double sellerAmount = amount - commission - shippingFee;
+                    String orderName = getOrderName(order);
+                    Map<String, Object> request = java.util.Map.of(
+                            "orderId", order.getId(),
+                            "orderName", orderName,
+                            "sellerId", sellerId,
+                            "amount", sellerAmount
+                    );
+                    restTemplate.postForEntity(releaseUrl, request, Void.class);
+                }
+            } catch (Exception e) {
+                log.error("Failed to release money after rejecting refund for order {}", order.getId(), e);
+            }
+        }
         return response;
     }
 
@@ -493,10 +666,22 @@ public class OrderServiceImpl implements OrderService {
                 .shippingProvider(order.getShippingProvider())
                 .estimatedDeliveryDate(order.getEstimatedDeliveryDate())
                 .deliveredAt(order.getDeliveredAt())
+                .disputeReason(order.getDisputeReason())
                 .shippingAddress(addressResponse)
                 .items(itemsResponse)
                 .createdAt(order.getCreatedAt())
                 .updatedAt(order.getUpdatedAt())
                 .build();
+    }
+
+    private String getOrderName(Order order) {
+        if (order.getItems() == null || order.getItems().isEmpty()) {
+            return "đơn " + order.getId();
+        }
+        String name = order.getItems().get(0).getProductName();
+        if (order.getItems().size() > 1) {
+            name += " và " + (order.getItems().size() - 1) + " sản phẩm khác";
+        }
+        return name;
     }
 }

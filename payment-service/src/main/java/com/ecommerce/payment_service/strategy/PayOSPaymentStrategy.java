@@ -3,12 +3,14 @@ package com.ecommerce.payment_service.strategy;
 import com.ecommerce.payment_service.dto.PaymentRequest;
 import com.ecommerce.payment_service.dto.PaymentResponse;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import vn.payos.PayOS;
 import vn.payos.model.v2.paymentRequests.CreatePaymentLinkRequest;
 import vn.payos.model.v2.paymentRequests.CreatePaymentLinkResponse;
 import vn.payos.model.v2.paymentRequests.PaymentLinkItem;
 
+@Slf4j
 @Component("payosPaymentStrategy")
 @RequiredArgsConstructor
 public class PayOSPaymentStrategy implements PaymentStrategy {
@@ -49,6 +51,12 @@ public class PayOSPaymentStrategy implements PaymentStrategy {
 
     @Override
     public void verifyWebhook(String payload, String signature) throws Exception {
-        // Dùng verify của PayOS
+        // Webhook PayOS verification
+    }
+
+    @Override
+    public void processRefund(String transactionId, Double amount) throws Exception {
+        log.info("MOCK: Gọi API Payout / Chi Hộ của PayOS (hoặc chuyển khoản ngân hàng thủ công). OrderCode/TransId: {}, Amount: {}", transactionId, amount);
+        // PayOS không có API trực tiếp refund 1 nút như Stripe. Phải dùng API Chi Hộ.
     }
 }

@@ -23,6 +23,7 @@ public class InternalWalletController {
         String orderId = (String) request.get("orderId");
         Double totalAmount = Double.valueOf(request.get("totalAmount").toString());
         String sellerId = (String) request.get("sellerId");
+        String orderName = request.containsKey("orderName") ? (String) request.get("orderName") : orderId;
         
         Object commissionObj = request.get("commissionFee");
         Double commissionFee = commissionObj != null ? Double.valueOf(commissionObj.toString()) : totalAmount * 0.05;
@@ -46,16 +47,16 @@ public class InternalWalletController {
         // 2. Tạo ví Admin nếu chưa có
         walletService.createWalletIfNotExists(adminId, "ADMIN");
         // 3. Cộng doanh thu (Hoa hồng + Ship) vào Ví Khả Dụng của Admin
-        walletService.addAvailableBalance(adminId, adminRevenue, "Doanh thu (Hoa hồng + Ship) từ đơn " + orderId, orderId);
+        walletService.addAvailableBalance(adminId, adminRevenue, "Doanh thu (Hoa hồng + Ship) từ đơn: " + orderName, orderId);
 
         // 4. Tạo ví Seller nếu chưa có
         walletService.createWalletIfNotExists(sellerId, "SELLER");
         
         // 5. Cộng tiền cho Seller
         if (isDirectAvailable) {
-            walletService.addAvailableBalance(sellerId, sellerAmount, "Tiền bán hàng đơn COD " + orderId, orderId);
+            walletService.addAvailableBalance(sellerId, sellerAmount, "Tiền bán hàng: " + orderName, orderId);
         } else {
-            walletService.addEscrowBalance(sellerId, sellerAmount, "Tiền bán hàng chờ giao từ đơn " + orderId, orderId);
+            walletService.addEscrowBalance(sellerId, sellerAmount, "Tiền bán hàng chờ giao: " + orderName, orderId);
         }
 
         return ResponseEntity.ok().build();
@@ -66,9 +67,57 @@ public class InternalWalletController {
         String orderId = (String) request.get("orderId");
         String sellerId = (String) request.get("sellerId");
         Double amount = Double.valueOf(request.get("amount").toString());
+        String orderName = request.containsKey("orderName") ? (String) request.get("orderName") : orderId;
 
         log.info("Releasing escrow for Order: {}. Seller: {}, Amount: {}", orderId, sellerId, amount);
-        walletService.releaseEscrowToAvailable(sellerId, amount, "Giải phóng tiền đơn hàng " + orderId, orderId);
+        walletService.releaseEscrowToAvailable(sellerId, amount, "Giải phóng tiền đơn hàng: " + orderName, orderId);
+
+        return ResponseEntity.ok().build();
+    }
+
+    @PostMapping("/refund")
+    public ResponseEntity<Void> processRefund(@RequestBody Map<String, Object> request) {
+        String orderId = (String) request.get("orderId");
+        String buyerId = (String) request.get("buyerId");
+        String sellerId = (String) request.get("sellerId");
+        String paymentMethod = (String) request.get("paymentMethod");
+        String orderName = request.containsKey("orderName") ? (String) request.get("orderName") : orderId;
+        
+        Double totalAmount = Double.valueOf(request.get("totalAmount").toString());
+        Double commissionFee = request.get("commissionFee") != null ? Double.valueOf(request.get("commissionFee").toString()) : 0.0;
+        Double shippingFee = request.get("shippingFee") != null ? Double.valueOf(request.get("shippingFee").toString()) : 0.0;
+
+        Double adminRevenue = commissionFee + shippingFee;
+        Double sellerAmount = totalAmount - commissionFee - shippingFee;
+
+        log.info("Starting REFUND rollback for Order: {}. PaymentMethod: {}, Admin Revenue Deduct: {}, Seller Amount Deduct: {}", 
+                 orderId, paymentMethod, adminRevenue, sellerAmount);
+
+        // 1. Lấy ID Admin
+        String adminId = userRepository.findFirstByRole("ADMIN")
+                .map(User::getUserId)
+                .orElse("ADMIN");
+
+        // 2. Trừ tiền Hoa hồng + Ship khỏi Ví Admin
+        walletService.subtractAvailableBalance(adminId, adminRevenue, "Hoàn trả (Hoa hồng + Ship) cho đơn khiếu nại: " + orderName, orderId);
+
+        // 3. Xử lý ví Seller tùy theo loại thanh toán
+        if ("COD".equals(paymentMethod) || "PAYOS".equals(paymentMethod)) {
+            // Đơn này tiền đã vào Ví Khả Dụng (Available) -> Trừ từ Ví Khả Dụng
+            walletService.subtractAvailableBalance(sellerId, sellerAmount, "Trừ tiền bồi hoàn cho đơn khiếu nại: " + orderName, orderId);
+        } else {
+            // Đơn Stripe/MoMo tiền đang bị giam (Escrow) -> Hủy lệnh giam tiền
+            walletService.subtractEscrowBalance(sellerId, sellerAmount, "Hủy tiền chờ giao do khách khiếu nại: " + orderName, orderId);
+        }
+
+        // 4. Nếu là đơn COD / PayOS, cần cộng tiền vào Ví Buyer (Vì tiền không tự hoàn qua cổng được)
+        if ("COD".equals(paymentMethod) || "PAYOS".equals(paymentMethod)) {
+            walletService.createWalletIfNotExists(buyerId, "BUYER");
+            walletService.addAvailableBalance(buyerId, totalAmount, "Hoàn tiền đơn hàng khiếu nại: " + orderName, orderId);
+        } else {
+            // Đối với STRIPE/MOMO, tiền của Buyer sẽ được xử lý trả về thẻ qua Cổng thanh toán
+            log.info("STRIPE/MOMO refund: Không cộng vào ví Buyer, chờ gateway xử lý.");
+        }
 
         return ResponseEntity.ok().build();
     }

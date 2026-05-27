@@ -33,6 +33,7 @@ public class OrderResponse {
     private String shippingProvider;
     private java.time.LocalDate estimatedDeliveryDate;
     private LocalDateTime deliveredAt;
+    private String disputeReason;
 
     private ShippingAddressResponse shippingAddress;
 

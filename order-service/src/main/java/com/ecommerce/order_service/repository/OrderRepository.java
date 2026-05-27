@@ -27,12 +27,12 @@ public interface OrderRepository extends JpaRepository<Order, String> {
     // Paginated — subquery avoids Hibernate in-memory pagination warning on JOIN FETCH
     @Query("SELECT o FROM Order o WHERE o.id IN " +
            "(SELECT DISTINCT o2.id FROM Order o2 JOIN o2.items i WHERE i.sellerId = :sellerId) " +
-           "AND (o.paymentMethod = 'COD' OR o.paymentStatus = 'PAID') " +
+           "AND (o.paymentMethod = 'COD' OR o.paymentStatus IN ('PAID', 'REFUNDED')) " +
            "ORDER BY o.createdAt DESC")
     Page<Order> findBySellerIdPaged(@Param("sellerId") String sellerId, Pageable pageable);
 
     // Kept for backward compat (used by sellerStatsAggregate fallback)
-    @Query("SELECT DISTINCT o FROM Order o JOIN o.items i WHERE i.sellerId = :sellerId AND (o.paymentMethod = 'COD' OR o.paymentStatus = 'PAID') ORDER BY o.createdAt DESC")
+    @Query("SELECT DISTINCT o FROM Order o JOIN o.items i WHERE i.sellerId = :sellerId AND (o.paymentMethod = 'COD' OR o.paymentStatus IN ('PAID', 'REFUNDED')) ORDER BY o.createdAt DESC")
     List<Order> findBySellerId(@Param("sellerId") String sellerId);
 
     // SQL aggregation for getSellerStats — avoids loading all orders into heap

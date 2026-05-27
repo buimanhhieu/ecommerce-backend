@@ -157,6 +157,29 @@ public class OrderController {
         return orderService.confirmDelivery(id, buyerId);
     }
 
+    @PostMapping("/{id}/dispute")
+    public OrderResponse requestDispute(@PathVariable String id,
+                                        @RequestHeader(value = "X-User-Id") String buyerId,
+                                        @RequestBody Map<String, String> body) {
+        return orderService.requestDispute(id, buyerId, body.get("reason"));
+    }
+
+    @PostMapping("/{id}/seller-approve-refund")
+    public OrderResponse sellerApproveRefund(@PathVariable String id,
+                                             @RequestHeader(value = "X-User-Id") String sellerId) {
+        return orderService.sellerApproveRefund(id, sellerId);
+    }
+
+    @PostMapping("/admin/{id}/refund/approve")
+    public OrderResponse adminApproveRefund(@PathVariable String id) {
+        return orderService.approveRefund(id);
+    }
+
+    @PostMapping("/admin/{id}/refund/reject")
+    public OrderResponse adminRejectRefund(@PathVariable String id) {
+        return orderService.rejectRefund(id);
+    }
+
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable String id) {

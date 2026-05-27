@@ -3,6 +3,8 @@ package com.ecommerce.payment_service.strategy;
 import com.ecommerce.payment_service.dto.PaymentRequest;
 import com.ecommerce.payment_service.dto.PaymentResponse;
 import com.ecommerce.payment_service.service.PaymentService;
+import com.stripe.model.Refund;
+import com.stripe.param.RefundCreateParams;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -21,5 +23,15 @@ public class StripePaymentStrategy implements PaymentStrategy {
     @Override
     public void verifyWebhook(String payload, String signature) throws Exception {
         // Stripe webhook signature verification
+    }
+
+    @Override
+    public void processRefund(String transactionId, Double amount) throws Exception {
+        // Stripe amount is in cents, so we multiply by 100
+        RefundCreateParams params = RefundCreateParams.builder()
+                .setPaymentIntent(transactionId)
+                .setAmount(Math.round(amount * 100))
+                .build();
+        Refund.create(params);
     }
 }
