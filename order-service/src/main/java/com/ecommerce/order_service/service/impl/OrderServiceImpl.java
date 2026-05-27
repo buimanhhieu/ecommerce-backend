@@ -379,58 +379,67 @@ public class OrderServiceImpl implements OrderService {
             throw new CustomException("Chỉ có thể hoàn tiền cho đơn hàng đang bị khiếu nại", HttpStatus.BAD_REQUEST);
         }
 
+        boolean wasAlreadyPaid = "PAID".equals(order.getPaymentStatus());
+        boolean wasAlreadyDelivered = order.getDeliveredAt() != null;
+
         order.setStatus("REFUNDED");
         order.setPaymentStatus("REFUNDED");
 
-        try {
-            String sellerId = order.getItems().isEmpty() ? "UNKNOWN_SELLER" : order.getItems().get(0).getSellerId();
-            double amount = order.getTotalPrice();
-            double commission = order.getTotalCommissionFee() != null ? order.getTotalCommissionFee() : amount * 0.05;
-            double shippingFee = order.getShippingFee() != null ? order.getShippingFee() : 0.0;
-            
-            // Gọi API Rollback Refund của User Service
-            String refundUrl = userServiceUrl + "/api/v1/internal/wallets/refund";
-            String orderName = getOrderName(order);
-            Map<String, Object> request = java.util.Map.of(
-                    "orderId", order.getId(),
-                    "orderName", orderName,
-                    "buyerId", order.getUserId(),
-                    "sellerId", sellerId,
-                    "paymentMethod", order.getPaymentMethod(),
-                    "totalAmount", amount,
-                    "commissionFee", commission,
-                    "shippingFee", shippingFee
-            );
-            restTemplate.postForEntity(refundUrl, request, Void.class);
-            
-            // Giai đoạn 3: Gọi cổng Stripe/MoMo qua Payment Service
-            // Bỏ qua COD và PAYOS vì 2 phương thức này đã được hoàn tiền thẳng vào Ví Người Mua ở User Service
-            if ("STRIPE".equalsIgnoreCase(order.getPaymentMethod()) || "MOMO".equalsIgnoreCase(order.getPaymentMethod())) {
-                String paymentGatewayRefundUrl = paymentServiceUrl + "/payments/refund";
-                
-                // Trích xuất mã giao dịch gốc (Provider Transaction ID) từ Database
-                String realTransactionId = paymentTransactionRepository.findByOrderId(order.getId())
-                        .map(PaymentTransaction::getProviderTransactionId)
-                        .orElse(order.getId()); // Fallback dùng orderId nếu không tìm thấy (chỉ xảy ra khi data bị lỗi)
+        boolean hasMoneyToRefund = false;
+        if ("STRIPE".equalsIgnoreCase(order.getPaymentMethod()) || "MOMO".equalsIgnoreCase(order.getPaymentMethod()) || "PAYOS".equalsIgnoreCase(order.getPaymentMethod())) {
+            hasMoneyToRefund = wasAlreadyPaid;
+        } else {
+            hasMoneyToRefund = wasAlreadyDelivered;
+        }
 
-                Map<String, Object> gatewayRequest = java.util.Map.of(
-                        "method", order.getPaymentMethod(),
-                        "transactionId", realTransactionId,
-                        "amount", amount
-                );
+        if (hasMoneyToRefund) {
+            try {
+                String sellerId = order.getItems().isEmpty() ? "UNKNOWN_SELLER" : order.getItems().get(0).getSellerId();
+                double amount = order.getTotalPrice();
+                double commission = order.getTotalCommissionFee() != null ? order.getTotalCommissionFee() : amount * 0.05;
+                double shippingFee = order.getShippingFee() != null ? order.getShippingFee() : 0.0;
                 
-                try {
-                    restTemplate.postForEntity(paymentGatewayRefundUrl, gatewayRequest, Void.class);
-                    log.info("Successfully requested Gateway Refund for Order {}", order.getId());
-                } catch (Exception ex) {
-                    log.error("Warning: Gateway refund failed for Order {}. Manual refund might be required.", order.getId(), ex);
-                    // Không ném Exception để tiền Ví Nội Bộ vẫn được xử lý. Admin sẽ đối soát Gateway sau.
+                // Gọi API Rollback Refund của User Service
+                String refundUrl = userServiceUrl + "/api/v1/internal/wallets/refund";
+                String orderName = getOrderName(order);
+                Map<String, Object> request = java.util.Map.of(
+                        "orderId", order.getId(),
+                        "orderName", orderName,
+                        "buyerId", order.getUserId(),
+                        "sellerId", sellerId,
+                        "paymentMethod", order.getPaymentMethod(),
+                        "totalAmount", amount,
+                        "commissionFee", commission,
+                        "shippingFee", shippingFee,
+                        "isDelivered", wasAlreadyDelivered
+                );
+                restTemplate.postForEntity(refundUrl, request, Void.class);
+                
+                // Giai đoạn 3: Gọi cổng Stripe/MoMo qua Payment Service
+                if ("STRIPE".equalsIgnoreCase(order.getPaymentMethod()) || "MOMO".equalsIgnoreCase(order.getPaymentMethod())) {
+                    String paymentGatewayRefundUrl = paymentServiceUrl + "/payments/refund";
+                    
+                    String realTransactionId = paymentTransactionRepository.findByOrderId(order.getId())
+                            .map(PaymentTransaction::getProviderTransactionId)
+                            .orElse(order.getId());
+
+                    Map<String, Object> gatewayRequest = java.util.Map.of(
+                            "method", order.getPaymentMethod(),
+                            "transactionId", realTransactionId,
+                            "amount", amount
+                    );
+                    
+                    try {
+                        restTemplate.postForEntity(paymentGatewayRefundUrl, gatewayRequest, Void.class);
+                        log.info("Successfully requested Gateway Refund for Order {}", order.getId());
+                    } catch (Exception ex) {
+                        log.error("Warning: Gateway refund failed for Order {}. Manual refund might be required.", order.getId(), ex);
+                    }
                 }
+            } catch (Exception e) {
+                log.error("Failed to process refund rollback for order {}", order.getId(), e);
+                throw new CustomException("Lỗi hệ thống khi hoàn tiền ví", HttpStatus.INTERNAL_SERVER_ERROR);
             }
-            
-        } catch (Exception e) {
-            log.error("Failed to process refund rollback for order {}", order.getId(), e);
-            throw new CustomException("Lỗi hệ thống khi hoàn tiền ví", HttpStatus.INTERNAL_SERVER_ERROR);
         }
 
         OrderResponse response = mapToResponse(repository.save(order));
@@ -448,14 +457,22 @@ public class OrderServiceImpl implements OrderService {
             throw new CustomException("Chỉ có thể từ chối khiếu nại của đơn hàng DISPUTED", HttpStatus.BAD_REQUEST);
         }
 
+        boolean wasAlreadyDelivered = order.getDeliveredAt() != null;
+
         // Bác bỏ khiếu nại -> Đơn hàng coi như đã giao xong
         order.setStatus("DELIVERED");
+        if (!wasAlreadyDelivered) {
+            order.setDeliveredAt(LocalDateTime.now());
+            if ("COD".equals(order.getPaymentMethod()) && !"PAID".equals(order.getPaymentStatus())) {
+                order.setPaymentStatus("PAID");
+            }
+        }
 
         OrderResponse response = mapToResponse(repository.save(order));
         orderEventPublisher.scheduleOrderStatusChanged(order.getId(), order.getUserId(), order.getStatus());
         
-        // Kích hoạt lại quá trình thanh toán cho Seller y như hàm confirmDelivery bình thường
-        if ("PAID".equals(order.getPaymentStatus())) {
+        // Kích hoạt thanh toán cho Seller CHỈ KHI trước đó Seller chưa nhận tiền (chưa Delivered)
+        if (!wasAlreadyDelivered && "PAID".equals(order.getPaymentStatus())) {
             try {
                 String sellerId = order.getItems().isEmpty() ? "UNKNOWN_SELLER" : order.getItems().get(0).getSellerId();
                 double amount = order.getTotalPrice();

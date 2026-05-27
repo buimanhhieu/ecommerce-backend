@@ -98,16 +98,20 @@ public class InternalWalletController {
                 .map(User::getUserId)
                 .orElse("ADMIN");
 
+        boolean isDelivered = request.containsKey("isDelivered") && Boolean.parseBoolean(request.get("isDelivered").toString());
+
         // 2. Trừ tiền Hoa hồng + Ship khỏi Ví Admin
         walletService.subtractAvailableBalance(adminId, adminRevenue, "Hoàn trả (Hoa hồng + Ship) cho đơn khiếu nại: " + orderName, orderId);
 
-        // 3. Xử lý ví Seller tùy theo loại thanh toán
-        if ("COD".equals(paymentMethod) || "PAYOS".equals(paymentMethod)) {
-            // Đơn này tiền đã vào Ví Khả Dụng (Available) -> Trừ từ Ví Khả Dụng
+        // 3. Xử lý ví Seller tùy theo tình trạng giao hàng
+        boolean isMoneyInAvailable = "COD".equals(paymentMethod) || isDelivered;
+
+        if (isMoneyInAvailable) {
+            // Đơn đã giao (hoặc COD) -> Tiền đã vào Ví Khả Dụng -> Trừ từ Ví Khả Dụng
             walletService.subtractAvailableBalance(sellerId, sellerAmount, "Trừ tiền bồi hoàn cho đơn khiếu nại: " + orderName, orderId);
         } else {
-            // Đơn Stripe/MoMo tiền đang bị giam (Escrow) -> Hủy lệnh giam tiền
-            walletService.subtractEscrowBalance(sellerId, sellerAmount, "Hủy tiền chờ giao do khách khiếu nại: " + orderName, orderId);
+            // Đơn chưa giao (Online) -> Tiền đang bị giam -> Hủy lệnh giam tiền
+            walletService.subtractEscrowBalance(sellerId, sellerAmount, "Thu hồi tạm giữ do khách khiếu nại: " + orderName, orderId);
         }
 
         // 4. Nếu là đơn COD / PayOS, cần cộng tiền vào Ví Buyer (Vì tiền không tự hoàn qua cổng được)
