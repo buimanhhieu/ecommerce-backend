@@ -50,7 +50,7 @@ public class InternalOrderController {
         orderRepository.save(order);
 
         // 2. Lưu lịch sử giao dịch (PaymentTransaction)
-        Double totalPaid = order.getTotalPrice() - (order.getDiscountAmount() != null ? order.getDiscountAmount() : 0);
+        Double totalPaid = order.getTotalPrice();
         
         PaymentTransaction transaction = PaymentTransaction.builder()
                 .orderId(orderId)
