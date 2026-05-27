@@ -19,6 +19,9 @@ public interface OrderRepository extends JpaRepository<Order, String> {
     @Query("SELECT o FROM Order o WHERE o.id = :id")
     Optional<Order> findByIdWithLock(@Param("id") String id);
 
+    @Query("SELECT o FROM Order o WHERE o.status = 'SHIPPING' AND o.updatedAt < :thresholdDate")
+    List<Order> findOverdueShippedOrders(@Param("thresholdDate") LocalDateTime thresholdDate);
+
     Page<Order> findByUserId(String userId, Pageable pageable);
 
     // Paginated — subquery avoids Hibernate in-memory pagination warning on JOIN FETCH
