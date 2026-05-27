@@ -117,18 +117,30 @@ public class NotificationListener {
                 buyerMessage = "Đơn hàng #" + shortId + " đã được giao cho đơn vị vận chuyển.";
             }
             case "DELIVERED" -> {
-                buyerTitle = "Đơn hàng đã giao thành công!";
-                buyerMessage = "Đơn hàng #" + shortId + " đã được giao. Cảm ơn bạn đã mua hàng tại ZORA!";
-                buyerSubject = "ZORA — Đơn hàng đã giao thành công";
-                buyerBody = "Đơn hàng #" + shortId
-                        + " của bạn đã được giao thành công. Hy vọng bạn hài lòng với sản phẩm. "
-                        + "Đừng quên đánh giá để giúp shop và những người mua khác nhé!";
+                if (event.getNote() != null) {
+                    buyerTitle = "Từ chối khiếu nại!";
+                    buyerMessage = "Yêu cầu khiếu nại đơn #" + shortId + " bị từ chối. Lý do: " + event.getNote();
+                    buyerSubject = "ZORA — Kết quả xử lý khiếu nại đơn hàng " + shortId;
+                    buyerBody = "Chào bạn, Admin ZORA đã kiểm tra kỹ bằng chứng từ bạn và người bán. Rất tiếc, yêu cầu hoàn tiền của bạn không được chấp thuận vì lý do sau:\n\n"
+                              + "\"" + event.getNote() + "\"\n\n"
+                              + "Số tiền sẽ được thanh toán cho người bán. Nếu bạn có thắc mắc, vui lòng phản hồi lại email này.";
 
-                sellerTitle = "Giao hàng thành công!";
-                sellerMessage = "Đơn hàng #" + shortId + " đã được giao đến tay khách hàng.";
-                sellerSubject = "ZORA — Đơn hàng giao thành công";
-                sellerBody = "Đơn hàng #" + shortId + " của shop đã được giao thành công cho khách hàng.\n\n"
-                        + "Tiền hàng sẽ được cộng vào Ví khả dụng (nếu khách không khiếu nại).";
+                    sellerTitle = "Khiếu nại bị từ chối!";
+                    sellerMessage = "Admin đã từ chối yêu cầu hoàn tiền của khách cho đơn #" + shortId + ". Tiền sẽ được cộng vào ví của bạn.";
+                } else {
+                    buyerTitle = "Đơn hàng đã giao thành công!";
+                    buyerMessage = "Đơn hàng #" + shortId + " đã được giao. Cảm ơn bạn đã mua hàng tại ZORA!";
+                    buyerSubject = "ZORA — Đơn hàng đã giao thành công";
+                    buyerBody = "Đơn hàng #" + shortId
+                            + " của bạn đã được giao thành công. Hy vọng bạn hài lòng với sản phẩm. "
+                            + "Đừng quên đánh giá để giúp shop và những người mua khác nhé!";
+
+                    sellerTitle = "Giao hàng thành công!";
+                    sellerMessage = "Đơn hàng #" + shortId + " đã được giao đến tay khách hàng.";
+                    sellerSubject = "ZORA — Đơn hàng giao thành công";
+                    sellerBody = "Đơn hàng #" + shortId + " của shop đã được giao thành công cho khách hàng.\n\n"
+                            + "Tiền hàng sẽ được cộng vào Ví khả dụng (nếu khách không khiếu nại).";
+                }
             }
             case "CANCELLED" -> {
                 buyerTitle = "Đơn hàng đã bị hủy";
@@ -143,6 +155,16 @@ public class NotificationListener {
 
                 sellerTitle = "Khách hàng khiếu nại đơn hàng!";
                 sellerMessage = "Khách hàng vừa khiếu nại đơn hàng #" + shortId + ". Vui lòng kiểm tra ngay!";
+            }
+            case "REFUNDED" -> {
+                buyerTitle = "Khiếu nại thành công!";
+                buyerMessage = "Yêu cầu hoàn tiền cho đơn hàng #" + shortId + " đã được ZORA chấp thuận.";
+                buyerSubject = "ZORA — Chấp thuận hoàn tiền đơn hàng " + shortId;
+                buyerBody = "Chào bạn, sau khi xem xét bằng chứng, ZORA quyết định đồng ý với khiếu nại của bạn.\n\n"
+                          + "Số tiền sẽ được hoàn về tài khoản/ví của bạn trong thời gian sớm nhất. Cảm ơn bạn đã đồng hành cùng chúng tôi!";
+                
+                sellerTitle = "Chấp thuận khiếu nại!";
+                sellerMessage = "Admin đã đồng ý hoàn tiền cho đơn hàng #" + shortId + " theo yêu cầu của khách hàng.";
             }
             default -> { return; }
         }

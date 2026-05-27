@@ -12,4 +12,5 @@ public class OrderStatusChangedEvent {
     private String userId;
     private String sellerId;
     private String status;
+    private String note;
 }

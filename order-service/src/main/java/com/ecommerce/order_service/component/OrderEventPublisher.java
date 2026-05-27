@@ -40,13 +40,14 @@ public class OrderEventPublisher {
         }
     }
 
-    public void scheduleOrderStatusChanged(String orderId, String userId, String sellerId, String status) {
+    public void scheduleOrderStatusChanged(String orderId, String userId, String sellerId, String status, String note) {
         try {
             OrderStatusChangedEvent event = OrderStatusChangedEvent.builder()
                     .orderId(orderId)
                     .userId(userId)
                     .sellerId(sellerId)
                     .status(status)
+                    .note(note)
                     .build();
             OutboxEvent outbox = OutboxEvent.builder()
                     .aggregateId(orderId)

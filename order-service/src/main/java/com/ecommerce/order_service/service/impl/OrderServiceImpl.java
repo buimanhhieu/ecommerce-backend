@@ -194,7 +194,7 @@ public class OrderServiceImpl implements OrderService {
         order.setStatus(status);
         OrderResponse response = mapToResponse(repository.save(order));
         String eventSellerId = (order.getItems() == null || order.getItems().isEmpty()) ? null : order.getItems().get(0).getSellerId();
-        orderEventPublisher.scheduleOrderStatusChanged(order.getId(), order.getUserId(), eventSellerId, status);
+        orderEventPublisher.scheduleOrderStatusChanged(order.getId(), order.getUserId(), eventSellerId, status, null);
 
         return response;
     }
@@ -239,7 +239,7 @@ public class OrderServiceImpl implements OrderService {
         order.setStatus("CANCELLED");
         OrderResponse response = mapToResponse(repository.save(order));
         String eventSellerId = (order.getItems() == null || order.getItems().isEmpty()) ? null : order.getItems().get(0).getSellerId();
-        orderEventPublisher.scheduleOrderStatusChanged(order.getId(), order.getUserId(), eventSellerId, order.getStatus());
+        orderEventPublisher.scheduleOrderStatusChanged(order.getId(), order.getUserId(), eventSellerId, order.getStatus(), null);
         return response;
     }
 
@@ -265,7 +265,7 @@ public class OrderServiceImpl implements OrderService {
 
         OrderResponse response = mapToResponse(repository.save(order));
         String eventSellerId = (order.getItems() == null || order.getItems().isEmpty()) ? null : order.getItems().get(0).getSellerId();
-        orderEventPublisher.scheduleOrderStatusChanged(order.getId(), order.getUserId(), eventSellerId, order.getStatus());
+        orderEventPublisher.scheduleOrderStatusChanged(order.getId(), order.getUserId(), eventSellerId, order.getStatus(), null);
         return response;
     }
 
@@ -291,7 +291,7 @@ public class OrderServiceImpl implements OrderService {
 
         OrderResponse response = mapToResponse(repository.save(order));
         String eventSellerId = (order.getItems() == null || order.getItems().isEmpty()) ? null : order.getItems().get(0).getSellerId();
-        orderEventPublisher.scheduleOrderStatusChanged(order.getId(), order.getUserId(), eventSellerId, order.getStatus());
+        orderEventPublisher.scheduleOrderStatusChanged(order.getId(), order.getUserId(), eventSellerId, order.getStatus(), null);
         // Kích hoạt giải phóng tiền hoặc nạp tiền
         if ("PAID".equals(order.getPaymentStatus())) {
             try {
@@ -354,7 +354,7 @@ public class OrderServiceImpl implements OrderService {
         
         OrderResponse response = mapToResponse(repository.save(order));
         String eventSellerId = (order.getItems() == null || order.getItems().isEmpty()) ? null : order.getItems().get(0).getSellerId();
-        orderEventPublisher.scheduleOrderStatusChanged(order.getId(), order.getUserId(), eventSellerId, order.getStatus());
+        orderEventPublisher.scheduleOrderStatusChanged(order.getId(), order.getUserId(), eventSellerId, order.getStatus(), null);
         return response;
     }
 
@@ -371,12 +371,12 @@ public class OrderServiceImpl implements OrderService {
         }
 
         // Nếu hợp lệ, gọi hàm approveRefund lõi của hệ thống
-        return approveRefund(orderId);
+        return approveRefund(orderId, "Người bán đã tự động đồng ý hoàn tiền.");
     }
 
     @Override
     @Transactional
-    public OrderResponse approveRefund(String id) {
+    public OrderResponse approveRefund(String id, String adminNote) {
         Order order = repository.findById(id)
                 .orElseThrow(() -> new CustomException("Order not found", HttpStatus.NOT_FOUND));
 
@@ -449,13 +449,13 @@ public class OrderServiceImpl implements OrderService {
 
         OrderResponse response = mapToResponse(repository.save(order));
         String eventSellerId = (order.getItems() == null || order.getItems().isEmpty()) ? null : order.getItems().get(0).getSellerId();
-        orderEventPublisher.scheduleOrderStatusChanged(order.getId(), order.getUserId(), eventSellerId, order.getStatus());
+        orderEventPublisher.scheduleOrderStatusChanged(order.getId(), order.getUserId(), eventSellerId, order.getStatus(), adminNote);
         return response;
     }
 
     @Override
     @Transactional
-    public OrderResponse rejectRefund(String id) {
+    public OrderResponse rejectRefund(String id, String adminNote) {
         Order order = repository.findById(id)
                 .orElseThrow(() -> new CustomException("Order not found", HttpStatus.NOT_FOUND));
 
@@ -476,7 +476,7 @@ public class OrderServiceImpl implements OrderService {
 
         OrderResponse response = mapToResponse(repository.save(order));
         String eventSellerId = (order.getItems() == null || order.getItems().isEmpty()) ? null : order.getItems().get(0).getSellerId();
-        orderEventPublisher.scheduleOrderStatusChanged(order.getId(), order.getUserId(), eventSellerId, order.getStatus());
+        orderEventPublisher.scheduleOrderStatusChanged(order.getId(), order.getUserId(), eventSellerId, order.getStatus(), adminNote);
         
         // Kích hoạt thanh toán cho Seller CHỈ KHI trước đó Seller chưa nhận tiền (chưa Delivered)
         if (!wasAlreadyDelivered && "PAID".equals(order.getPaymentStatus())) {

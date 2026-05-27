@@ -171,13 +171,15 @@ public class OrderController {
     }
 
     @PostMapping("/admin/{id}/refund/approve")
-    public OrderResponse adminApproveRefund(@PathVariable String id) {
-        return orderService.approveRefund(id);
+    public OrderResponse adminApproveRefund(@PathVariable String id, @RequestBody(required = false) Map<String, String> body) {
+        String adminNote = body != null ? body.get("adminNote") : null;
+        return orderService.approveRefund(id, adminNote);
     }
 
     @PostMapping("/admin/{id}/refund/reject")
-    public OrderResponse adminRejectRefund(@PathVariable String id) {
-        return orderService.rejectRefund(id);
+    public OrderResponse adminRejectRefund(@PathVariable String id, @RequestBody(required = false) Map<String, String> body) {
+        String adminNote = body != null ? body.get("adminNote") : null;
+        return orderService.rejectRefund(id, adminNote);
     }
 
     @DeleteMapping("/{id}")
