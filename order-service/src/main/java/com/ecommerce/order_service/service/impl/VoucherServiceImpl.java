@@ -180,6 +180,8 @@ public class VoucherServiceImpl implements VoucherService {
         if (!v.getSellerId().equals(sellerId)) return BigDecimal.ZERO;
         // Private voucher: chỉ targetUserId mới apply được
         if (v.getTargetUserId() != null && !v.getTargetUserId().equals(userId)) return BigDecimal.ZERO;
+        // Phải được lưu trước mới được sử dụng
+        if (userId != null && !savedRepository.existsByUserIdAndVoucherId(userId, voucherId)) return BigDecimal.ZERO;
         if (v.getExpiresAt() != null && v.getExpiresAt().isBefore(LocalDateTime.now())) return BigDecimal.ZERO;
         if (v.getUsageLimit() != null && v.getUsedCount() >= v.getUsageLimit()) return BigDecimal.ZERO;
         if (v.getMinOrderAmount() != null && subtotalForSeller.compareTo(v.getMinOrderAmount()) < 0) return BigDecimal.ZERO;
