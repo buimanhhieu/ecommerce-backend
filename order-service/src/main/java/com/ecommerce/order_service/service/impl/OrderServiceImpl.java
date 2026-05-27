@@ -286,7 +286,7 @@ public class OrderServiceImpl implements OrderService {
         if ("PAID".equals(order.getPaymentStatus())) {
             try {
                 String sellerId = order.getItems().isEmpty() ? "UNKNOWN_SELLER" : order.getItems().get(0).getSellerId();
-                double amount = order.getTotalPrice() - (order.getDiscountAmount() != null ? order.getDiscountAmount() : 0);
+                double amount = order.getTotalPrice();
                 double commission = order.getTotalCommissionFee() != null ? order.getTotalCommissionFee() : amount * 0.05;
                 double shippingFee = order.getShippingFee() != null ? order.getShippingFee() : 0.0;
                 
