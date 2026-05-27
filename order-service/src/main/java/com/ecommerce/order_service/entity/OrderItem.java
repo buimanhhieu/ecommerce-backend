@@ -34,6 +34,9 @@ public class OrderItem {
 
     private String sellerId;
 
+    @Column(name = "commission_fee")
+    private Double commissionFee;
+
     @Column(name = "subtotal")
     private Double subtotal;
 

@@ -45,6 +45,9 @@ public class Order {
     @Column(name = "shipping_fee")
     private Double shippingFee;
 
+    @Column(name = "total_commission_fee")
+    private Double totalCommissionFee;
+
     @Embedded
     private ShippingAddress shippingAddress;
 

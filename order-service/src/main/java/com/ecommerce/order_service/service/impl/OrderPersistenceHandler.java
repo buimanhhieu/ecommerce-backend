@@ -25,7 +25,7 @@ class OrderPersistenceHandler {
 
     @Transactional
     public Order persist(OrderRequest request, String userId, double totalPrice, ShippingAddress address,
-                         String voucherId, Double discountAmount, Double shippingFee) {
+                         String voucherId, Double discountAmount, Double shippingFee, java.util.Map<String, Double> commissionRates) {
         String paymentMethod = request.getPaymentMethod() != null ? request.getPaymentMethod().toUpperCase() : "COD";
         String paymentStatus = "STRIPE".equals(paymentMethod) ? "PENDING" : "PENDING"; // Both pending initially
 
@@ -42,21 +42,30 @@ class OrderPersistenceHandler {
                 .build());
 
         List<OrderItemRequest> items = request.getItems();
+        double totalCommissionFee = 0.0;
         if (items != null && !items.isEmpty()) {
-            List<OrderItem> entities = items.stream()
-                    .map(itemReq -> OrderItem.builder()
-                            .order(order)
-                            .productId(itemReq.getProductId())
-                            .productName(itemReq.getProductName())
-                            .productImage(itemReq.getProductImage())
-                            .quantity(itemReq.getQuantity())
-                            .price(itemReq.getPrice())
-                            .variantId(itemReq.getVariantId())
-                            .sellerId(itemReq.getSellerId())
-                            .build())
-                    .toList();
+            List<OrderItem> entities = new java.util.ArrayList<>();
+            for (OrderItemRequest itemReq : items) {
+                double rate = commissionRates != null ? commissionRates.getOrDefault(itemReq.getProductId(), 5.0) : 5.0;
+                double itemSubtotal = itemReq.getPrice() * itemReq.getQuantity();
+                double commissionFee = itemSubtotal * (rate / 100.0);
+                totalCommissionFee += commissionFee;
+                entities.add(OrderItem.builder()
+                        .order(order)
+                        .productId(itemReq.getProductId())
+                        .productName(itemReq.getProductName())
+                        .productImage(itemReq.getProductImage())
+                        .quantity(itemReq.getQuantity())
+                        .price(itemReq.getPrice())
+                        .variantId(itemReq.getVariantId())
+                        .sellerId(itemReq.getSellerId())
+                        .commissionFee(commissionFee)
+                        .build());
+            }
             orderItemRepository.saveAll(entities);
         }
+        order.setTotalCommissionFee(totalCommissionFee);
+        orderRepository.save(order);
 
         // Save outbox event in the same transaction — Kafka publish happens after commit
         orderEventPublisher.scheduleOrderCreated(order.getId(), userId, totalPrice);

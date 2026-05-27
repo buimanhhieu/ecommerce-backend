@@ -14,6 +14,7 @@ import java.util.List;
 public class StockCheckResponse {
     private boolean available;
     private List<OutOfStockItem> outOfStockItems;
+    private java.util.Map<String, Double> commissionRates;
 
     @Data
     @Builder

@@ -47,8 +47,9 @@ public class ProductServiceImpl implements ProductService {
     private final CategoryRepository categoryRepository;
     private final ProductImageRepository productImageRepository;
      private final ProductVariantRepository productVariantRepository;
-     private final ProductReviewRepository productReviewRepository;
+    private final ProductReviewRepository productReviewRepository;
     private final CategoryAttributeRepository categoryAttributeRepository;
+    private final CommissionRateRepository commissionRateRepository;
 
     private final ImageUploadService imageUploadService;
     private final ProductEventProducer productEventProducer;
@@ -487,10 +488,11 @@ public class ProductServiceImpl implements ProductService {
             com.ecommerce.product.dto.request.StockCheckRequest request) {
 
         java.util.List<com.ecommerce.product.dto.response.StockCheckResponse.OutOfStockItem> outOfStock = new java.util.ArrayList<>();
+        java.util.Map<String, Double> commissionRates = new java.util.HashMap<>();
 
         if (request.getItems() == null) {
             return com.ecommerce.product.dto.response.StockCheckResponse.builder()
-                    .available(true).outOfStockItems(outOfStock).build();
+                    .available(true).outOfStockItems(outOfStock).commissionRates(commissionRates).build();
         }
 
         for (com.ecommerce.product.dto.request.StockCheckRequest.StockCheckItem item : request.getItems()) {
@@ -505,6 +507,12 @@ public class ProductServiceImpl implements ProductService {
                                 .available(variant.getStock())
                                 .build());
                     }
+                    if (variant.getProduct() != null && variant.getProduct().getCategory() != null) {
+                        String categoryId = variant.getProduct().getCategory().getId();
+                        double rate = commissionRateRepository.findById(categoryId)
+                                .map(com.ecommerce.product.entity.CommissionRate::getRate).orElse(5.0);
+                        commissionRates.put(item.getProductId(), rate);
+                    }
                 });
             } else {
                 productRepository.findById(item.getProductId()).ifPresent(product -> {
@@ -517,6 +525,12 @@ public class ProductServiceImpl implements ProductService {
                                 .available(product.getStock())
                                 .build());
                     }
+                    if (product.getCategory() != null) {
+                        String categoryId = product.getCategory().getId();
+                        double rate = commissionRateRepository.findById(categoryId)
+                                .map(com.ecommerce.product.entity.CommissionRate::getRate).orElse(5.0);
+                        commissionRates.put(item.getProductId(), rate);
+                    }
                 });
             }
         }
@@ -524,6 +538,7 @@ public class ProductServiceImpl implements ProductService {
         return com.ecommerce.product.dto.response.StockCheckResponse.builder()
                 .available(outOfStock.isEmpty())
                 .outOfStockItems(outOfStock)
+                .commissionRates(commissionRates)
                 .build();
     }
 

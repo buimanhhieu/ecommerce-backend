@@ -26,8 +26,8 @@ public class OrderValidator {
     private String productServiceUrl;
 
     @CircuitBreaker(name = "productService", fallbackMethod = "validateStockFallback")
-    public void validateStock(OrderRequest request) {
-        if (request.getItems() == null || request.getItems().isEmpty()) return;
+    public Map<String, Double> validateStock(OrderRequest request) {
+        if (request.getItems() == null || request.getItems().isEmpty()) return new HashMap<>();
 
         List<Map<String, Object>> items = request.getItems().stream().map(item -> {
             Map<String, Object> e = new HashMap<>();
@@ -57,11 +57,22 @@ public class OrderValidator {
             }
             throw new CustomException(msg.toString(), HttpStatus.BAD_REQUEST);
         }
+        Object ratesObj = response.getBody().get("commissionRates");
+        Map<String, Double> commissionRates = new HashMap<>();
+        if (ratesObj instanceof Map<?, ?> map) {
+            for (Map.Entry<?, ?> entry : map.entrySet()) {
+                if (entry.getKey() instanceof String k && entry.getValue() instanceof Number v) {
+                    commissionRates.put(k, v.doubleValue());
+                }
+            }
+        }
+        return commissionRates;
     }
 
-    public void validateStockFallback(OrderRequest request, Throwable t) {
+    public Map<String, Double> validateStockFallback(OrderRequest request, Throwable t) {
         log.warn("product-service không khả dụng cho stock check (circuit open), tiếp tục đặt hàng: {}",
                 t.getMessage());
+        return new HashMap<>();
     }
 
     @CircuitBreaker(name = "productService", fallbackMethod = "decrementStockFallback")

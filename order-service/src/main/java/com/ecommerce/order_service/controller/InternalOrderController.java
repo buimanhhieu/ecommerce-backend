@@ -32,7 +32,7 @@ public class InternalOrderController {
     public ResponseEntity<Void> handlePaymentSuccess(@PathVariable String orderId, @RequestBody Map<String, Object> paymentData) {
         log.info("Processing internal payment success callback for order: {}", orderId);
         
-        Order order = orderRepository.findById(orderId).orElse(null);
+        Order order = orderRepository.findByIdWithLock(orderId).orElse(null);
         if (order == null) {
             log.error("Order not found: {}", orderId);
             return ResponseEntity.notFound().build();
@@ -65,9 +65,11 @@ public class InternalOrderController {
         // 3. Gọi User Service để cộng tiền Tạm giữ (Escrow) vào ví Seller
         try {
             String settlementUrl = userServiceUrl + "/api/v1/internal/wallets/settlement";
+            Double commission = order.getTotalCommissionFee() != null ? order.getTotalCommissionFee() : totalPaid * 0.05;
             Map<String, Object> settlementRequest = Map.of(
                     "orderId", orderId,
                     "totalAmount", totalPaid,
+                    "commissionFee", commission,
                     "sellerId", getSellerIdFromOrder(order)
             );
             restTemplate.postForEntity(settlementUrl, settlementRequest, Void.class);
