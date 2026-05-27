@@ -26,9 +26,17 @@ public class InternalWalletController {
         
         Object commissionObj = request.get("commissionFee");
         Double commissionFee = commissionObj != null ? Double.valueOf(commissionObj.toString()) : totalAmount * 0.05;
-        Double sellerAmount = totalAmount - commissionFee;
 
-        log.info("Starting settlement for Order: {}. Admin Fee: {}, Seller Escrow: {}", orderId, commissionFee, sellerAmount);
+        Object shippingObj = request.get("shippingFee");
+        Double shippingFee = shippingObj != null ? Double.valueOf(shippingObj.toString()) : 0.0;
+        
+        Object isDirectObj = request.get("isDirectAvailable");
+        boolean isDirectAvailable = isDirectObj != null && Boolean.parseBoolean(isDirectObj.toString());
+
+        Double adminRevenue = commissionFee + shippingFee;
+        Double sellerAmount = totalAmount - commissionFee - shippingFee;
+
+        log.info("Starting settlement for Order: {}. Admin Revenue: {}, Seller Amount: {}, DirectToAvailable: {}", orderId, adminRevenue, sellerAmount, isDirectAvailable);
 
         // 1. Tìm tài khoản Admin thật trong hệ thống
         String adminId = userRepository.findFirstByRole("ADMIN")
@@ -37,13 +45,18 @@ public class InternalWalletController {
 
         // 2. Tạo ví Admin nếu chưa có
         walletService.createWalletIfNotExists(adminId, "ADMIN");
-        // 3. Cộng ngay phí hoa hồng vào Ví Khả Dụng của Admin thật
-        walletService.addAvailableBalance(adminId, commissionFee, "Phí hoa hồng từ đơn hàng " + orderId, orderId);
+        // 3. Cộng doanh thu (Hoa hồng + Ship) vào Ví Khả Dụng của Admin
+        walletService.addAvailableBalance(adminId, adminRevenue, "Doanh thu (Hoa hồng + Ship) từ đơn " + orderId, orderId);
 
         // 4. Tạo ví Seller nếu chưa có
         walletService.createWalletIfNotExists(sellerId, "SELLER");
-        // 5. Cộng tiền vào Ví Tạm Giữ (Escrow) của Seller
-        walletService.addEscrowBalance(sellerId, sellerAmount, "Tiền bán hàng chờ giao từ đơn " + orderId, orderId);
+        
+        // 5. Cộng tiền cho Seller
+        if (isDirectAvailable) {
+            walletService.addAvailableBalance(sellerId, sellerAmount, "Tiền bán hàng đơn COD " + orderId, orderId);
+        } else {
+            walletService.addEscrowBalance(sellerId, sellerAmount, "Tiền bán hàng chờ giao từ đơn " + orderId, orderId);
+        }
 
         return ResponseEntity.ok().build();
     }
