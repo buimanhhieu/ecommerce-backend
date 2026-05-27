@@ -52,6 +52,8 @@ public class NotificationListener {
     public void onOrderCreated(OrderCreatedEvent event) {
         log.info("📦 [KAFKA] Nhận được sự kiện đơn hàng mới: {}", event.getOrderId());
         String shortId = event.getOrderId().substring(0, 8).toUpperCase();
+        
+        // Notify Buyer
         notificationService.createAndSaveNotification(
                 NotificationRequest.builder()
                         .userId(event.getUserId())
@@ -64,6 +66,22 @@ public class NotificationListener {
                 "ZORA — Xác nhận đặt hàng thành công",
                 "Đơn hàng #" + shortId + " trị giá " + event.getTotalPrice()
                         + " VND đã được tạo và đang chờ người bán xác nhận. Chúng tôi sẽ thông báo khi đơn hàng có cập nhật mới.");
+
+        // Notify Seller
+        if (event.getSellerId() != null) {
+            notificationService.createAndSaveNotification(
+                    NotificationRequest.builder()
+                            .userId(event.getSellerId())
+                            .type(NotificationType.SYSTEM_ALERT)
+                            .title("Bạn có đơn đặt hàng mới!")
+                            .message("Đơn hàng #" + shortId + " trị giá " + event.getTotalPrice() + " VND vừa được đặt. Hãy chuẩn bị hàng nhé!")
+                            .build()
+            );
+            sendStatusEmail(event.getSellerId(), event.getOrderId(),
+                    "ZORA — Bạn có đơn đặt hàng mới",
+                    "Chúc mừng! Shop của bạn vừa nhận được đơn hàng mới #" + shortId + " trị giá " + event.getTotalPrice()
+                            + " VND.\n\nVui lòng đăng nhập vào hệ thống để xác nhận và chuẩn bị hàng sớm nhất có thể.");
+        }
     }
 
     // Lắng nghe sự kiện thanh toán thành công
@@ -84,57 +102,80 @@ public class NotificationListener {
     @KafkaListener(topics = "order_update", groupId = "notification-group")
     public void onOrderStatusChanged(OrderStatusChangedEvent event) {
         log.info("📋 [KAFKA] Trạng thái đơn hàng thay đổi: {} -> {}", event.getOrderId(), event.getStatus());
-        String title;
-        String message;
-        NotificationType type = NotificationType.ORDER_STATUS_UPDATED;
-
         String shortId = event.getOrderId().substring(0, 8).toUpperCase();
-        String emailSubject;
-        String emailBody;
+
+        String buyerTitle = null, buyerMessage = null, buyerSubject = null, buyerBody = null;
+        String sellerTitle = null, sellerMessage = null, sellerSubject = null, sellerBody = null;
 
         switch (event.getStatus()) {
             case "CONFIRMED" -> {
-                title = "Đơn hàng đã được xác nhận!";
-                message = "Người bán đã xác nhận đơn hàng #" + shortId + ". Đơn hàng đang được chuẩn bị.";
-                emailSubject = "ZORA — Đơn hàng đã được xác nhận";
-                emailBody = "Người bán đã xác nhận đơn hàng #" + shortId
-                        + " của bạn và đang chuẩn bị hàng để giao.";
+                buyerTitle = "Đơn hàng đã được xác nhận!";
+                buyerMessage = "Người bán đã xác nhận đơn hàng #" + shortId + ". Đơn hàng đang được chuẩn bị.";
             }
             case "SHIPPING" -> {
-                title = "Đơn hàng đang được giao!";
-                message = "Đơn hàng #" + shortId + " đã được giao cho đơn vị vận chuyển.";
-                emailSubject = "ZORA — Đơn hàng đang được giao";
-                emailBody = "Đơn hàng #" + shortId
-                        + " của bạn đã được giao cho đơn vị vận chuyển và đang trên đường đến bạn.";
+                buyerTitle = "Đơn hàng đang được giao!";
+                buyerMessage = "Đơn hàng #" + shortId + " đã được giao cho đơn vị vận chuyển.";
             }
             case "DELIVERED" -> {
-                title = "Đơn hàng đã giao thành công!";
-                message = "Đơn hàng #" + shortId + " đã được giao. Cảm ơn bạn đã mua hàng tại ZORA!";
-                emailSubject = "ZORA — Đơn hàng đã giao thành công";
-                emailBody = "Đơn hàng #" + shortId
+                buyerTitle = "Đơn hàng đã giao thành công!";
+                buyerMessage = "Đơn hàng #" + shortId + " đã được giao. Cảm ơn bạn đã mua hàng tại ZORA!";
+                buyerSubject = "ZORA — Đơn hàng đã giao thành công";
+                buyerBody = "Đơn hàng #" + shortId
                         + " của bạn đã được giao thành công. Hy vọng bạn hài lòng với sản phẩm. "
                         + "Đừng quên đánh giá để giúp shop và những người mua khác nhé!";
+
+                sellerTitle = "Giao hàng thành công!";
+                sellerMessage = "Đơn hàng #" + shortId + " đã được giao đến tay khách hàng.";
+                sellerSubject = "ZORA — Đơn hàng giao thành công";
+                sellerBody = "Đơn hàng #" + shortId + " của shop đã được giao thành công cho khách hàng.\n\n"
+                        + "Tiền hàng sẽ được cộng vào Ví khả dụng (nếu khách không khiếu nại).";
             }
             case "CANCELLED" -> {
-                title = "Đơn hàng đã bị hủy";
-                message = "Đơn hàng #" + shortId + " đã bị hủy.";
-                emailSubject = "ZORA — Đơn hàng đã bị hủy";
-                emailBody = "Đơn hàng #" + shortId
-                        + " của bạn đã bị hủy. Nếu có sai sót, vui lòng liên hệ với chúng tôi qua support@zora.vn.";
+                buyerTitle = "Đơn hàng đã bị hủy";
+                buyerMessage = "Đơn hàng #" + shortId + " đã bị hủy.";
+                
+                sellerTitle = "Đơn hàng đã bị hủy";
+                sellerMessage = "Đơn hàng #" + shortId + " của shop bạn đã bị hủy.";
+            }
+            case "DISPUTED" -> {
+                buyerTitle = "Đã gửi yêu cầu khiếu nại";
+                buyerMessage = "Yêu cầu khiếu nại đơn hàng #" + shortId + " đã được gửi đến Admin xử lý.";
+
+                sellerTitle = "Khách hàng khiếu nại đơn hàng!";
+                sellerMessage = "Khách hàng vừa khiếu nại đơn hàng #" + shortId + ". Vui lòng kiểm tra ngay!";
             }
             default -> { return; }
         }
 
-        notificationService.createAndSaveNotification(
-                NotificationRequest.builder()
-                        .userId(event.getUserId())
-                        .type(type)
-                        .title(title)
-                        .message(message)
-                        .build()
-        );
+        // Notify Buyer
+        if (buyerTitle != null) {
+            notificationService.createAndSaveNotification(
+                    NotificationRequest.builder()
+                            .userId(event.getUserId())
+                            .type(NotificationType.ORDER_STATUS_UPDATED)
+                            .title(buyerTitle)
+                            .message(buyerMessage)
+                            .build()
+            );
+            if (buyerSubject != null && buyerBody != null) {
+                sendStatusEmail(event.getUserId(), event.getOrderId(), buyerSubject, buyerBody);
+            }
+        }
 
-        sendStatusEmail(event.getUserId(), event.getOrderId(), emailSubject, emailBody);
+        // Notify Seller
+        if (sellerTitle != null && event.getSellerId() != null) {
+            notificationService.createAndSaveNotification(
+                    NotificationRequest.builder()
+                            .userId(event.getSellerId())
+                            .type(NotificationType.SYSTEM_ALERT)
+                            .title(sellerTitle)
+                            .message(sellerMessage)
+                            .build()
+            );
+            if (sellerSubject != null && sellerBody != null) {
+                sendStatusEmail(event.getSellerId(), event.getOrderId(), sellerSubject, sellerBody);
+            }
+        }
     }
 
     private void sendStatusEmail(String userId, String orderId, String subject, String body) {

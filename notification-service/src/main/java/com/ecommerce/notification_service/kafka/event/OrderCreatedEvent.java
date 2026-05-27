@@ -12,6 +12,7 @@ import lombok.NoArgsConstructor;
 public class OrderCreatedEvent {
     private String orderId;
     private String userId;
+    private String sellerId;
     private Double totalPrice;
     private String paymentMethod;
 }

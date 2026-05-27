@@ -12,5 +12,6 @@ import lombok.NoArgsConstructor;
 public class OrderStatusChangedEvent {
     private String orderId;
     private String userId;
+    private String sellerId;
     private String status;
 }

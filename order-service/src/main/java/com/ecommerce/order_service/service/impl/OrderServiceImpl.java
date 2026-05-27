@@ -193,7 +193,8 @@ public class OrderServiceImpl implements OrderService {
 
         order.setStatus(status);
         OrderResponse response = mapToResponse(repository.save(order));
-        orderEventPublisher.scheduleOrderStatusChanged(order.getId(), order.getUserId(), status);
+        String eventSellerId = (order.getItems() == null || order.getItems().isEmpty()) ? null : order.getItems().get(0).getSellerId();
+        orderEventPublisher.scheduleOrderStatusChanged(order.getId(), order.getUserId(), eventSellerId, status);
 
         return response;
     }
@@ -237,7 +238,8 @@ public class OrderServiceImpl implements OrderService {
 
         order.setStatus("CANCELLED");
         OrderResponse response = mapToResponse(repository.save(order));
-        orderEventPublisher.scheduleOrderStatusChanged(order.getId(), order.getUserId(), order.getStatus());
+        String eventSellerId = (order.getItems() == null || order.getItems().isEmpty()) ? null : order.getItems().get(0).getSellerId();
+        orderEventPublisher.scheduleOrderStatusChanged(order.getId(), order.getUserId(), eventSellerId, order.getStatus());
         return response;
     }
 
@@ -262,7 +264,8 @@ public class OrderServiceImpl implements OrderService {
         order.setEstimatedDeliveryDate(java.time.LocalDate.now().plusDays(3));
 
         OrderResponse response = mapToResponse(repository.save(order));
-        orderEventPublisher.scheduleOrderStatusChanged(order.getId(), order.getUserId(), order.getStatus());
+        String eventSellerId = (order.getItems() == null || order.getItems().isEmpty()) ? null : order.getItems().get(0).getSellerId();
+        orderEventPublisher.scheduleOrderStatusChanged(order.getId(), order.getUserId(), eventSellerId, order.getStatus());
         return response;
     }
 
@@ -287,7 +290,8 @@ public class OrderServiceImpl implements OrderService {
         }
 
         OrderResponse response = mapToResponse(repository.save(order));
-        orderEventPublisher.scheduleOrderStatusChanged(order.getId(), order.getUserId(), order.getStatus());
+        String eventSellerId = (order.getItems() == null || order.getItems().isEmpty()) ? null : order.getItems().get(0).getSellerId();
+        orderEventPublisher.scheduleOrderStatusChanged(order.getId(), order.getUserId(), eventSellerId, order.getStatus());
         // Kích hoạt giải phóng tiền hoặc nạp tiền
         if ("PAID".equals(order.getPaymentStatus())) {
             try {
@@ -349,7 +353,8 @@ public class OrderServiceImpl implements OrderService {
         order.setDisputeReason(reason);
         
         OrderResponse response = mapToResponse(repository.save(order));
-        orderEventPublisher.scheduleOrderStatusChanged(order.getId(), order.getUserId(), order.getStatus());
+        String eventSellerId = (order.getItems() == null || order.getItems().isEmpty()) ? null : order.getItems().get(0).getSellerId();
+        orderEventPublisher.scheduleOrderStatusChanged(order.getId(), order.getUserId(), eventSellerId, order.getStatus());
         return response;
     }
 
@@ -443,7 +448,8 @@ public class OrderServiceImpl implements OrderService {
         }
 
         OrderResponse response = mapToResponse(repository.save(order));
-        orderEventPublisher.scheduleOrderStatusChanged(order.getId(), order.getUserId(), order.getStatus());
+        String eventSellerId = (order.getItems() == null || order.getItems().isEmpty()) ? null : order.getItems().get(0).getSellerId();
+        orderEventPublisher.scheduleOrderStatusChanged(order.getId(), order.getUserId(), eventSellerId, order.getStatus());
         return response;
     }
 
@@ -469,7 +475,8 @@ public class OrderServiceImpl implements OrderService {
         }
 
         OrderResponse response = mapToResponse(repository.save(order));
-        orderEventPublisher.scheduleOrderStatusChanged(order.getId(), order.getUserId(), order.getStatus());
+        String eventSellerId = (order.getItems() == null || order.getItems().isEmpty()) ? null : order.getItems().get(0).getSellerId();
+        orderEventPublisher.scheduleOrderStatusChanged(order.getId(), order.getUserId(), eventSellerId, order.getStatus());
         
         // Kích hoạt thanh toán cho Seller CHỈ KHI trước đó Seller chưa nhận tiền (chưa Delivered)
         if (!wasAlreadyDelivered && "PAID".equals(order.getPaymentStatus())) {
