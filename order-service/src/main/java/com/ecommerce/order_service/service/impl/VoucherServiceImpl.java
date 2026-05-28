@@ -54,6 +54,20 @@ public class VoucherServiceImpl implements VoucherService {
     }
 
     @Override
+    public List<VoucherResponse> listAllActiveVouchers(String userId) {
+        List<ShopVoucher> activeVouchers = voucherRepository.findAllActivePublic(LocalDateTime.now());
+        
+        Set<String> savedIds = new HashSet<>();
+        if (userId != null) {
+            savedRepository.findByUserId(userId).forEach(s -> savedIds.add(s.getVoucherId()));
+        }
+        
+        return activeVouchers.stream()
+                .map(v -> toResponse(v, savedIds.contains(v.getId())))
+                .collect(Collectors.toList());
+    }
+
+    @Override
     @Transactional
     public VoucherResponse create(String sellerId, VoucherRequest request) {
         validateRequest(request);

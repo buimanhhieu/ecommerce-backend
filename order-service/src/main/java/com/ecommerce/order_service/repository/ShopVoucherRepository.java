@@ -22,4 +22,11 @@ public interface ShopVoucherRepository extends JpaRepository<ShopVoucher, String
            "ORDER BY v.createdAt DESC")
     List<ShopVoucher> findActiveBySellerId(@Param("sellerId") String sellerId,
                                            @Param("now") LocalDateTime now);
+
+    @Query("SELECT v FROM ShopVoucher v WHERE v.active = true " +
+           "AND v.targetUserId IS NULL " +
+           "AND (v.expiresAt IS NULL OR v.expiresAt > :now) " +
+           "AND (v.usageLimit IS NULL OR v.usedCount < v.usageLimit) " +
+           "ORDER BY v.createdAt DESC")
+    List<ShopVoucher> findAllActivePublic(@Param("now") LocalDateTime now);
 }
