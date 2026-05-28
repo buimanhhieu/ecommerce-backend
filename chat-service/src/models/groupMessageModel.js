@@ -60,7 +60,7 @@ const queryShardMessages = async (groupId, shard, beforeSk = null) => {
  * PK = GROUP#groupId#SHARD#N  (N = timestamp % 10)
  * SK = MSG#timestamp#messageId
  */
-const createGroupMessage = async ({ groupId, senderId, senderRole = 'USER', type = 'TEXT', content, replyTo = null, mentions = [], important = false }) => {
+const createGroupMessage = async ({ groupId, senderId, senderRole = 'USER', type = 'TEXT', content, replyTo = null, mentions = [], important = false, isForwarded = false, forwardedFrom = null }) => {
   const messageId = uuidv4();
   const now = new Date().toISOString();
   const shard = Date.now() % NUM_SHARDS;
@@ -81,6 +81,8 @@ const createGroupMessage = async ({ groupId, senderId, senderRole = 'USER', type
     mentions: mentions || [],
     isPinned: false,
     important: !!important,
+    isForwarded: !!isForwarded,
+    forwardedFrom: forwardedFrom || null,
     createdAt: now,
     ttl: getTTL(),
   };

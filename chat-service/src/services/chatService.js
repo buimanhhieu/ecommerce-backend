@@ -62,7 +62,7 @@ const getConversationDetail = async (conversationId, userId) => {
   return conv;
 };
 
-const sendMessage = async ({ conversationId, senderId, senderRole, type, content }) => {
+const sendMessage = async ({ conversationId, senderId, senderRole, type, content, isForwarded = false, forwardedFrom = null }) => {
   // Check banned/muted status of sender
   const userMetadata = await reportService.getUserMetadata(senderId);
   if (userMetadata) {
@@ -105,6 +105,8 @@ const sendMessage = async ({ conversationId, senderId, senderRole, type, content
     senderRole,
     type,
     content,
+    isForwarded,
+    forwardedFrom,
   });
 
   if (conversation.conversationType === 'DIRECT') {
