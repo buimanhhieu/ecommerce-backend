@@ -35,6 +35,7 @@ public class OrderResponse {
     private LocalDateTime deliveredAt;
     private String disputeReason;
     private Boolean isDisputeResolved;
+    private List<String> disputeEvidenceUrls;
 
     private ShippingAddressResponse shippingAddress;
 

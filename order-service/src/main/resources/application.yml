@@ -4,6 +4,10 @@ server:
 spring:
   application:
     name: order-service
+  servlet:
+    multipart:
+      max-file-size: 30MB
+      max-request-size: 100MB
 
   datasource:
     url: jdbc:postgresql://${POSTGRES_HOST:postgres}:${POSTGRES_PORT:5432}/${DB_NAME:order_db}
@@ -36,6 +40,13 @@ ghn:
   base-url: ${GHN_BASE_URL:https://dev-online-gateway.ghn.vn}
   token: ${GHN_TOKEN:c518-c4bb-11ea-be3a-f636b1deefb9}
   shop-id: ${GHN_SHOP_ID:885}
+
+aws:
+  access-key: ${AWS_ACCESS_KEY_ID:123}
+  secret-key: ${AWS_SECRET_ACCESS_KEY:123}
+  region: ${AWS_REGION:ap-southeast-1}
+  s3:
+    bucket: ${AWS_S3_BUCKET:ecommerce-pool-zora}
 
 resilience4j:
   circuitbreaker:

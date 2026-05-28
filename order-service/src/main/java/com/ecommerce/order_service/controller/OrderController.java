@@ -4,6 +4,9 @@ import com.ecommerce.order_service.dto.request.OrderRequest;
 import com.ecommerce.order_service.dto.response.*;
 import com.ecommerce.order_service.repository.OrderRepository;
 import com.ecommerce.order_service.service.OrderService;
+import com.ecommerce.order_service.service.S3Service;
+import com.ecommerce.order_service.exception.CustomException;
+import org.springframework.web.multipart.MultipartFile;
 
 import jakarta.validation.Valid;
 import org.springframework.data.domain.Page;
@@ -24,12 +27,13 @@ import java.util.Map;
 public class OrderController {
 
     private final OrderService orderService;
-
     private final OrderRepository orderRepository;
+    private final S3Service s3Service;
 
-    public OrderController(OrderService orderService, OrderRepository orderRepository) {
+    public OrderController(OrderService orderService, OrderRepository orderRepository, S3Service s3Service) {
         this.orderService = orderService;
         this.orderRepository = orderRepository;
+        this.s3Service = s3Service;
     }
 
     @PostMapping
@@ -38,6 +42,22 @@ public class OrderController {
             @Valid @RequestBody OrderRequest request,
             @RequestHeader(value = "X-User-Id") String userId) {
         return orderService.create(request, userId);
+    }
+
+    @PostMapping("/upload-evidence")
+    public ResponseEntity<Map<String, String>> uploadEvidence(@RequestPart("file") MultipartFile file) {
+        if (file.getContentType() != null && file.getContentType().startsWith("image/")) {
+            if (file.getSize() > 10 * 1024 * 1024) { // 10MB
+                throw new CustomException("Hình ảnh không được vượt quá 10MB", HttpStatus.BAD_REQUEST);
+            }
+        }
+        if (file.getContentType() != null && file.getContentType().startsWith("video/")) {
+            if (file.getSize() > 30 * 1024 * 1024) { // 30MB
+                throw new CustomException("Video không được vượt quá 30MB", HttpStatus.BAD_REQUEST);
+            }
+        }
+        String url = s3Service.uploadFile(file);
+        return ResponseEntity.ok(Map.of("url", url));
     }
 
     // Admin overview stats — protected by gateway (ADMIN only)
@@ -160,8 +180,11 @@ public class OrderController {
     @PostMapping("/{id}/dispute")
     public OrderResponse requestDispute(@PathVariable String id,
                                         @RequestHeader(value = "X-User-Id") String buyerId,
-                                        @RequestBody Map<String, String> body) {
-        return orderService.requestDispute(id, buyerId, body.get("reason"));
+                                        @RequestBody Map<String, Object> body) {
+        String reason = (String) body.get("reason");
+        @SuppressWarnings("unchecked")
+        List<String> evidenceUrls = (List<String>) body.get("evidenceUrls");
+        return orderService.requestDispute(id, buyerId, reason, evidenceUrls);
     }
 
     @PostMapping("/{id}/seller-approve-refund")
