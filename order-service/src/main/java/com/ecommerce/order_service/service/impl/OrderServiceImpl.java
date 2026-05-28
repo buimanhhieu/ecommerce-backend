@@ -349,6 +349,10 @@ public class OrderServiceImpl implements OrderService {
             throw new CustomException("Chỉ có thể khiếu nại đơn hàng đang giao hoặc đã giao", HttpStatus.BAD_REQUEST);
         }
 
+        if (Boolean.TRUE.equals(order.getIsDisputeResolved())) {
+            throw new CustomException("Khiếu nại của đơn hàng này đã được xử lý xong và không thể khiếu nại lại", HttpStatus.BAD_REQUEST);
+        }
+
         order.setStatus("DISPUTED");
         order.setDisputeReason(reason);
         
@@ -389,6 +393,7 @@ public class OrderServiceImpl implements OrderService {
 
         order.setStatus("REFUNDED");
         order.setPaymentStatus("REFUNDED");
+        order.setIsDisputeResolved(true);
 
         boolean hasMoneyToRefund = false;
         if ("STRIPE".equalsIgnoreCase(order.getPaymentMethod()) || "MOMO".equalsIgnoreCase(order.getPaymentMethod()) || "PAYOS".equalsIgnoreCase(order.getPaymentMethod())) {
@@ -467,6 +472,7 @@ public class OrderServiceImpl implements OrderService {
 
         // Bác bỏ khiếu nại -> Đơn hàng coi như đã giao xong
         order.setStatus("DELIVERED");
+        order.setIsDisputeResolved(true);
         if (!wasAlreadyDelivered) {
             order.setDeliveredAt(LocalDateTime.now());
             if ("COD".equals(order.getPaymentMethod()) && !"PAID".equals(order.getPaymentStatus())) {
@@ -691,6 +697,7 @@ public class OrderServiceImpl implements OrderService {
                 .estimatedDeliveryDate(order.getEstimatedDeliveryDate())
                 .deliveredAt(order.getDeliveredAt())
                 .disputeReason(order.getDisputeReason())
+                .isDisputeResolved(order.getIsDisputeResolved())
                 .shippingAddress(addressResponse)
                 .items(itemsResponse)
                 .createdAt(order.getCreatedAt())

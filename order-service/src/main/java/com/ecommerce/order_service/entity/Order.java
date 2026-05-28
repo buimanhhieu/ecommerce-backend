@@ -39,6 +39,10 @@ public class Order {
     @Column(name = "dispute_reason", length = 500)
     private String disputeReason;
 
+    @Column(name = "is_dispute_resolved")
+    @Builder.Default
+    private Boolean isDisputeResolved = false;
+
     @Column(name = "voucher_id", length = 36)
     private String voucherId;
 
