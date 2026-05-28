@@ -8,7 +8,7 @@ const TTL_DAYS = 30;
 
 const getTTL = () => Math.floor(Date.now() / 1000) + TTL_DAYS * 24 * 60 * 60;
 
-const createMessage = async ({ conversationId, senderId, senderRole, type, content }) => {
+const createMessage = async ({ conversationId, senderId, senderRole, type, content, isForwarded = false, forwardedFrom = null }) => {
   const messageId = uuidv4();
   const timestamp = new Date().toISOString();
 
@@ -25,6 +25,8 @@ const createMessage = async ({ conversationId, senderId, senderRole, type, conte
     isDeleted: false,
     reactions: {},
     readBy: [senderId],
+    isForwarded: !!isForwarded,
+    forwardedFrom: forwardedFrom || null,
     createdAt: timestamp,
     ttl: getTTL(),
   };

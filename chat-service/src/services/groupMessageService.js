@@ -11,7 +11,7 @@ const safeEmit = (fn) => {
   try { fn(); } catch (_) {}
 };
 
-const sendGroupMessage = async ({ groupId, senderId, senderRole = 'USER', type = 'TEXT', content, replyTo = null, mentions = [], important = false }) => {
+const sendGroupMessage = async ({ groupId, senderId, senderRole = 'USER', type = 'TEXT', content, replyTo = null, mentions = [], important = false, isForwarded = false, forwardedFrom = null }) => {
   // Check banned/muted status
   const userMetadata = await reportService.getUserMetadata(senderId);
   if (userMetadata) {
@@ -40,6 +40,8 @@ const sendGroupMessage = async ({ groupId, senderId, senderRole = 'USER', type =
     replyTo,
     mentions,
     important,
+    isForwarded,
+    forwardedFrom,
   });
 
   const members = await groupMemberModel.listMembers(groupId);
