@@ -21,7 +21,7 @@ const getGroupMessages = async (req, res) => {
 
 const sendGroupMessage = async (req, res) => {
   try {
-    const { type = 'TEXT', content, replyTo, mentions, important = false } = req.body;
+    const { type = 'TEXT', content, replyTo, mentions, important = false, isForwarded, forwardedFrom } = req.body;
     if (!content && type === 'TEXT') {
       return res.status(400).json({ success: false, error: 'Nội dung tin nhắn là bắt buộc' });
     }
@@ -39,6 +39,8 @@ const sendGroupMessage = async (req, res) => {
       replyTo: replyTo || null,
       mentions: mentions || [],
       important,
+      isForwarded: !!isForwarded,
+      forwardedFrom: forwardedFrom || null,
     });
     res.status(201).json({ success: true, data: message });
   } catch (err) { handleErr(res, err); }

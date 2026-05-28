@@ -87,7 +87,7 @@ const getMessages = async (req, res) => {
 
 const sendMessage = async (req, res) => {
   try {
-    const { type, content } = req.body;
+    const { type, content, isForwarded, forwardedFrom } = req.body;
     if (!content) {
       return res
         .status(400)
@@ -105,6 +105,8 @@ const sendMessage = async (req, res) => {
       senderRole: req.userRole,
       type: type || "TEXT",
       content,
+      isForwarded: !!isForwarded,
+      forwardedFrom: forwardedFrom || null,
     });
 
     // Emit real-time events via WebSocket
