@@ -25,7 +25,7 @@ public class CategoryImageUploadService {
     @Value("${aws.secret-key}")
     private String secretKey;
 
-    @Value("${aws.s3.category-bucket:ecommerce-pool}")
+    @Value("${aws.s3.category-bucket:ecommerce-pool-zora}")
     private String categoryBucket;
 
     @Value("${aws.s3.category-region:ap-southeast-2}")

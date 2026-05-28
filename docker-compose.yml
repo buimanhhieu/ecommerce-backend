@@ -8,7 +8,6 @@ x-default-logging: &default-logging
       max-file: "3"
 
 services:
-
   postgres:
     <<: *default-logging
     image: pgvector/pgvector:pg15
@@ -31,6 +30,7 @@ services:
       - app-network
     volumes:
       - postgres_data:/var/lib/postgresql/data
+      - ./init-db.sql:/docker-entrypoint-initdb.d/init-db.sql:ro
 
   redis:
     <<: *default-logging
@@ -79,7 +79,8 @@ services:
       KAFKA_LOG_SEGMENT_BYTES: 268435456
       KAFKA_LOG_RETENTION_CHECK_INTERVAL_MS: 300000
     healthcheck:
-      test: ["CMD-SHELL", "kafka-topics --bootstrap-server localhost:9092 --list"]
+      test:
+        ["CMD-SHELL", "kafka-topics --bootstrap-server localhost:9092 --list"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -105,7 +106,6 @@ services:
       - product-service
       - redis
 
-
   auth-service:
     <<: *default-logging
     build: ./auth-service
@@ -120,7 +120,6 @@ services:
       - POSTGRES_HOST=postgres
       - REDIS_HOST=redis
       - DB_NAME=user_db
-
 
   user-service:
     <<: *default-logging
@@ -142,8 +141,7 @@ services:
       - KAFKA_BOOTSTRAP_SERVERS=kafka:29092
       - AWS_ACCESS_KEY=${AWS_ACCESS_KEY_ID}
       - AWS_SECRET_KEY=${AWS_SECRET_ACCESS_KEY}
-      - AWS_REGION=ap-southeast-2
-
+      - AWS_REGION=ap-southeast-1
 
   product-service:
     <<: *default-logging
@@ -230,7 +228,7 @@ services:
       - JWT_SECRET=${JWT_SECRET}
       - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID}
       - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY}
-      - AWS_REGION=ap-southeast-2
+      - AWS_REGION=ap-southeast-1
       - DYNAMODB_TABLE_CONVERSATIONS=chat_conversations
       - DYNAMODB_TABLE_MESSAGES=chat_messages
       - DYNAMODB_TABLE_GROUPS=chat_groups
@@ -240,7 +238,7 @@ services:
       - DYNAMODB_TABLE_POLLS=chat_polls
       - DYNAMODB_TABLE_POLL_VOTES=chat_poll_votes
       - DYNAMODB_TABLE_REMINDERS=chat_reminders
-      - S3_BUCKET_CHAT=ecommerce-chat-service
+      - S3_BUCKET_CHAT=ecommerce-chat-service-zora
       - KAFKA_SERVER=kafka:29092
       - PORT=8088
     depends_on:
