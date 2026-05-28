@@ -133,7 +133,7 @@ const sendFriendRequest = async (fromUserId, toUserId, senderRole) => {
       type: 'FRIEND_REQUEST',
       timestamp: message.SK,
     });
-  } catch (_) {}
+  } catch (_) { }
 
   return { conversation, message };
 };
@@ -183,7 +183,7 @@ const acceptFriendRequest = async (userId, conversationId, senderRole) => {
       type: 'FRIEND_ACCEPT',
       timestamp: message.SK,
     });
-  } catch (_) {}
+  } catch (_) { }
 
   return { message };
 };
