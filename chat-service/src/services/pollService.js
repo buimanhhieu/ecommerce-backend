@@ -57,6 +57,16 @@ const reEmitPollMessage = async (groupId, poll) => {
   });
 };
 
+const enrichPollWithCounts = async (poll) => {
+  if (!poll) return null;
+  const counts = await pollVoteModel.countVotesForPoll(poll.pollId);
+  poll.options = (poll.options || []).map(opt => ({
+    ...opt,
+    voteCount: counts[opt.optionId] || 0
+  }));
+  return poll;
+};
+
 const vote = async (groupId, pollId, optionIds, userId) => {
   await requireMember(groupId, userId);
 
@@ -78,16 +88,17 @@ const vote = async (groupId, pollId, optionIds, userId) => {
 
   await pollVoteModel.vote(groupId, pollId, userId, optionIds);
   const updated = await pollModel.getPoll(groupId, pollId);
+  const enriched = await enrichPollWithCounts(updated);
 
   safeEmit(() => {
     const io = getIO();
     io.to(`group:${groupId}`).emit('poll_updated', {
-      groupId, pollId, options: updated.options, closed: !!updated.closedAt,
+      groupId, pollId, options: enriched.options, closed: !!enriched.closedAt,
     });
   });
 
-  await reEmitPollMessage(groupId, updated);
-  return updated;
+  await reEmitPollMessage(groupId, enriched);
+  return enriched;
 };
 
 const unvote = async (groupId, pollId, userId) => {
@@ -99,16 +110,17 @@ const unvote = async (groupId, pollId, userId) => {
 
   await pollVoteModel.unvote(groupId, pollId, userId);
   const updated = await pollModel.getPoll(groupId, pollId);
+  const enriched = await enrichPollWithCounts(updated);
 
   safeEmit(() => {
     const io = getIO();
     io.to(`group:${groupId}`).emit('poll_updated', {
-      groupId, pollId, options: updated.options, closed: false,
+      groupId, pollId, options: enriched.options, closed: false,
     });
   });
 
-  await reEmitPollMessage(groupId, updated);
-  return updated;
+  await reEmitPollMessage(groupId, enriched);
+  return enriched;
 };
 
 const closePoll = async (groupId, pollId, requesterId) => {
@@ -124,11 +136,12 @@ const closePoll = async (groupId, pollId, requesterId) => {
   }
 
   await pollModel.closePoll(groupId, pollId);
+  const enriched = await enrichPollWithCounts(poll);
 
   safeEmit(() => {
     const io = getIO();
     io.to(`group:${groupId}`).emit('poll_updated', {
-      groupId, pollId, options: poll.options, closed: true,
+      groupId, pollId, options: enriched.options, closed: true,
     });
   });
 };
@@ -137,14 +150,20 @@ const getPoll = async (groupId, pollId, requesterId) => {
   await requireMember(groupId, requesterId);
   const poll = await pollModel.getPoll(groupId, pollId);
   if (!poll) throw Object.assign(new Error('Bình chọn không tồn tại'), { status: 404 });
+  const enriched = await enrichPollWithCounts(poll);
 
   const myVote = await pollVoteModel.getVote(pollId, requesterId);
-  return { ...poll, myVote: myVote ? myVote.optionIds : [] };
+  return { ...enriched, myVote: myVote ? myVote.optionIds : [] };
 };
 
 const listPolls = async (groupId, requesterId) => {
   await requireMember(groupId, requesterId);
-  return pollModel.listPolls(groupId);
+  const polls = await pollModel.listPolls(groupId);
+  const enrichedPolls = [];
+  for (const poll of polls) {
+    enrichedPolls.push(await enrichPollWithCounts(poll));
+  }
+  return enrichedPolls;
 };
 
 /**

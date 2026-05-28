@@ -1,4 +1,4 @@
-const { PutCommand, GetCommand, DeleteCommand } = require('@aws-sdk/lib-dynamodb');
+const { PutCommand, GetCommand, DeleteCommand, QueryCommand } = require('@aws-sdk/lib-dynamodb');
 const { docClient } = require('../config/dynamodb');
 const pollModel = require('./pollModel');
 
@@ -12,6 +12,26 @@ const getVote = async (pollId, userId) => {
     })
   );
   return result.Item || null;
+};
+
+const countVotesForPoll = async (pollId) => {
+  const result = await docClient.send(
+    new QueryCommand({
+      TableName: TABLE,
+      KeyConditionExpression: 'PK = :pk',
+      ExpressionAttributeValues: {
+        ':pk': `POLL#${pollId}`,
+      },
+    })
+  );
+  const votes = result.Items || [];
+  const counts = {};
+  for (const vote of votes) {
+    for (const optionId of vote.optionIds || []) {
+      counts[optionId] = (counts[optionId] || 0) + 1;
+    }
+  }
+  return counts;
 };
 
 /**
@@ -80,4 +100,5 @@ module.exports = {
   getVote,
   vote,
   unvote,
+  countVotesForPoll,
 };
