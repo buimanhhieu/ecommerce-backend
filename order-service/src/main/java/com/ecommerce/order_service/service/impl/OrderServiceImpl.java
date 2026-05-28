@@ -396,7 +396,7 @@ public class OrderServiceImpl implements OrderService {
         order.setIsDisputeResolved(true);
 
         boolean hasMoneyToRefund = false;
-        if ("STRIPE".equalsIgnoreCase(order.getPaymentMethod()) || "MOMO".equalsIgnoreCase(order.getPaymentMethod()) || "PAYOS".equalsIgnoreCase(order.getPaymentMethod())) {
+        if ("STRIPE".equalsIgnoreCase(order.getPaymentMethod()) || "ONLINE".equalsIgnoreCase(order.getPaymentMethod()) || "MOMO".equalsIgnoreCase(order.getPaymentMethod()) || "PAYOS".equalsIgnoreCase(order.getPaymentMethod())) {
             hasMoneyToRefund = wasAlreadyPaid;
         } else {
             hasMoneyToRefund = wasAlreadyDelivered;
@@ -426,15 +426,18 @@ public class OrderServiceImpl implements OrderService {
                 restTemplate.postForEntity(refundUrl, request, Void.class);
                 
                 // Giai đoạn 3: Gọi cổng Stripe/MoMo qua Payment Service
-                if ("STRIPE".equalsIgnoreCase(order.getPaymentMethod()) || "MOMO".equalsIgnoreCase(order.getPaymentMethod())) {
+                if ("STRIPE".equalsIgnoreCase(order.getPaymentMethod()) || "ONLINE".equalsIgnoreCase(order.getPaymentMethod()) || "MOMO".equalsIgnoreCase(order.getPaymentMethod())) {
                     String paymentGatewayRefundUrl = paymentServiceUrl + "/payments/refund";
                     
                     String realTransactionId = paymentTransactionRepository.findByOrderId(order.getId())
                             .map(PaymentTransaction::getProviderTransactionId)
                             .orElse(order.getId());
 
+                    // Nếu là ONLINE thì thực chất là STRIPE, nên truyền method là STRIPE để payment-service hiểu
+                    String gatewayMethod = "ONLINE".equalsIgnoreCase(order.getPaymentMethod()) ? "STRIPE" : order.getPaymentMethod();
+
                     Map<String, Object> gatewayRequest = java.util.Map.of(
-                            "method", order.getPaymentMethod(),
+                            "method", gatewayMethod,
                             "transactionId", realTransactionId,
                             "amount", amount
                     );

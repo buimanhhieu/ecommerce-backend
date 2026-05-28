@@ -27,10 +27,10 @@ public class StripePaymentStrategy implements PaymentStrategy {
 
     @Override
     public void processRefund(String transactionId, Double amount) throws Exception {
-        // Stripe amount is in cents, so we multiply by 100
+        // Stripe VND is a zero-decimal currency, no need to multiply by 100
         RefundCreateParams params = RefundCreateParams.builder()
                 .setPaymentIntent(transactionId)
-                .setAmount(Math.round(amount * 100))
+                .setAmount(Math.round(amount))
                 .build();
         Refund.create(params);
     }

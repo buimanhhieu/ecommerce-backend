@@ -63,16 +63,17 @@ public class PaymentController {
             com.fasterxml.jackson.databind.JsonNode rootNode = mapper.readTree(payload);
             com.fasterxml.jackson.databind.JsonNode objectNode = rootNode.path("data").path("object");
             String orderId = objectNode.path("metadata").path("orderId").asText(null);
+            String transactionId = objectNode.path("id").asText(null);
 
             if ("payment_intent.succeeded".equals(event.getType())) {
                 if (orderId != null) {
-                    log.info("Payment succeeded for order (parsed manually): {}", orderId);
-                    updateOrderStatus(orderId, "PAID");
+                    log.info("Payment succeeded for order (parsed manually): {} with TxnId: {}", orderId, transactionId);
+                    updateOrderStatus(orderId, "PAID", transactionId);
                 }
             } else if ("payment_intent.payment_failed".equals(event.getType())) {
                 if (orderId != null) {
                     log.info("Payment failed for order (parsed manually): {}", orderId);
-                    updateOrderStatus(orderId, "FAILED");
+                    updateOrderStatus(orderId, "FAILED", transactionId);
                 }
             }
         } catch (Exception e) {
@@ -82,18 +83,25 @@ public class PaymentController {
         return ResponseEntity.ok("Success");
     }
 
-    private void updateOrderStatus(String orderId, String paymentStatus) {
+    private void updateOrderStatus(String orderId, String paymentStatus, String transactionId) {
         if (orderId == null || orderId.isEmpty()) return;
         
         try {
-            // LƯU Ý: API này yêu cầu xác thực nội bộ, ở đây dùng đơn giản
-            String url = orderServiceUrl + "/orders/" + orderId + "/payment-status?paymentStatus=" + paymentStatus;
-            
-            // Dùng RestTemplate.patchForObject (yêu cầu cấu hình HttpComponentsClientHttpRequestFactory, 
-            // hoặc dùng cách gọi khác)
-            // Ở đây dùng cách đơn giản nhất cho demo
-            restTemplate.patchForObject(url, null, Object.class);
-            log.info("Updated order {} payment status to {}", orderId, paymentStatus);
+            if ("PAID".equals(paymentStatus)) {
+                String updateUrl = orderServiceUrl + "/api/v1/internal/orders/" + orderId + "/payment-success";
+                java.util.Map<String, Object> callbackData = new java.util.HashMap<>();
+                callbackData.put("provider", "STRIPE");
+                callbackData.put("providerTransactionId", transactionId);
+                callbackData.put("rawResponse", "Stripe webhook payment intent succeeded");
+                
+                restTemplate.postForEntity(updateUrl, callbackData, Void.class);
+                log.info("Updated order {} payment status to PAID with TxnId {}", orderId, transactionId);
+            } else {
+                // FALLBACK for FAILED status
+                String url = orderServiceUrl + "/orders/" + orderId + "/payment-status?paymentStatus=" + paymentStatus;
+                restTemplate.patchForObject(url, null, Object.class);
+                log.info("Updated order {} payment status to {}", orderId, paymentStatus);
+            }
         } catch (Exception e) {
             log.error("Failed to update order status for {}: {}", orderId, e.getMessage());
         }
