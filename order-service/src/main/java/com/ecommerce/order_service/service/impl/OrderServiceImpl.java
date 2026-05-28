@@ -349,6 +349,10 @@ public class OrderServiceImpl implements OrderService {
             throw new CustomException("Chỉ có thể khiếu nại đơn hàng đang giao hoặc đã giao", HttpStatus.BAD_REQUEST);
         }
 
+        if (Boolean.TRUE.equals(order.getIsDisputeResolved())) {
+            throw new CustomException("Khiếu nại của đơn hàng này đã được xử lý xong và không thể khiếu nại lại", HttpStatus.BAD_REQUEST);
+        }
+
         order.setStatus("DISPUTED");
         order.setDisputeReason(reason);
         
@@ -389,9 +393,10 @@ public class OrderServiceImpl implements OrderService {
 
         order.setStatus("REFUNDED");
         order.setPaymentStatus("REFUNDED");
+        order.setIsDisputeResolved(true);
 
         boolean hasMoneyToRefund = false;
-        if ("STRIPE".equalsIgnoreCase(order.getPaymentMethod()) || "MOMO".equalsIgnoreCase(order.getPaymentMethod()) || "PAYOS".equalsIgnoreCase(order.getPaymentMethod())) {
+        if ("STRIPE".equalsIgnoreCase(order.getPaymentMethod()) || "ONLINE".equalsIgnoreCase(order.getPaymentMethod()) || "MOMO".equalsIgnoreCase(order.getPaymentMethod()) || "PAYOS".equalsIgnoreCase(order.getPaymentMethod())) {
             hasMoneyToRefund = wasAlreadyPaid;
         } else {
             hasMoneyToRefund = wasAlreadyDelivered;
@@ -421,15 +426,18 @@ public class OrderServiceImpl implements OrderService {
                 restTemplate.postForEntity(refundUrl, request, Void.class);
                 
                 // Giai đoạn 3: Gọi cổng Stripe/MoMo qua Payment Service
-                if ("STRIPE".equalsIgnoreCase(order.getPaymentMethod()) || "MOMO".equalsIgnoreCase(order.getPaymentMethod())) {
+                if ("STRIPE".equalsIgnoreCase(order.getPaymentMethod()) || "ONLINE".equalsIgnoreCase(order.getPaymentMethod()) || "MOMO".equalsIgnoreCase(order.getPaymentMethod())) {
                     String paymentGatewayRefundUrl = paymentServiceUrl + "/payments/refund";
                     
                     String realTransactionId = paymentTransactionRepository.findByOrderId(order.getId())
                             .map(PaymentTransaction::getProviderTransactionId)
                             .orElse(order.getId());
 
+                    // Nếu là ONLINE thì thực chất là STRIPE, nên truyền method là STRIPE để payment-service hiểu
+                    String gatewayMethod = "ONLINE".equalsIgnoreCase(order.getPaymentMethod()) ? "STRIPE" : order.getPaymentMethod();
+
                     Map<String, Object> gatewayRequest = java.util.Map.of(
-                            "method", order.getPaymentMethod(),
+                            "method", gatewayMethod,
                             "transactionId", realTransactionId,
                             "amount", amount
                     );
@@ -467,6 +475,7 @@ public class OrderServiceImpl implements OrderService {
 
         // Bác bỏ khiếu nại -> Đơn hàng coi như đã giao xong
         order.setStatus("DELIVERED");
+        order.setIsDisputeResolved(true);
         if (!wasAlreadyDelivered) {
             order.setDeliveredAt(LocalDateTime.now());
             if ("COD".equals(order.getPaymentMethod()) && !"PAID".equals(order.getPaymentStatus())) {
@@ -691,6 +700,7 @@ public class OrderServiceImpl implements OrderService {
                 .estimatedDeliveryDate(order.getEstimatedDeliveryDate())
                 .deliveredAt(order.getDeliveredAt())
                 .disputeReason(order.getDisputeReason())
+                .isDisputeResolved(order.getIsDisputeResolved())
                 .shippingAddress(addressResponse)
                 .items(itemsResponse)
                 .createdAt(order.getCreatedAt())

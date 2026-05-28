@@ -34,6 +34,7 @@ public class OrderResponse {
     private java.time.LocalDate estimatedDeliveryDate;
     private LocalDateTime deliveredAt;
     private String disputeReason;
+    private Boolean isDisputeResolved;
 
     private ShippingAddressResponse shippingAddress;
 
