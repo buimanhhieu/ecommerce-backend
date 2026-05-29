@@ -10,10 +10,12 @@ const USER_SERVICE_URL = _rawUserServiceUrl.startsWith('http') ? _rawUserService
 const _rawAuthServiceUrl = process.env.AUTH_SERVICE_URL || 'http://localhost:8081';
 const AUTH_SERVICE_URL = _rawAuthServiceUrl.startsWith('http') ? _rawAuthServiceUrl : `http://${_rawAuthServiceUrl}`;
 
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
 /**
- * HTTP GET helper (supports http and https).
+ * HTTP GET (1 lần thử) — hỗ trợ http và https.
  */
-const httpGet = (url) =>
+const httpGetOnce = (url) =>
   new Promise((resolve, reject) => {
     const lib = url.startsWith('https') ? https : http;
     lib.get(url, (res) => {
@@ -30,6 +32,25 @@ const httpGet = (url) =>
       });
     }).on('error', reject);
   });
+
+/**
+ * HTTP GET có retry: thử lại tối đa 3 lần, cách nhau 3s.
+ * Chỉ retry lỗi TẠM THỜI (mất kết nối/timeout/5xx); KHÔNG retry 4xx (vd 404 user not found).
+ */
+const httpGet = async (url, maxAttempts = 3, delayMs = 3000) => {
+  let lastErr;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      return await httpGetOnce(url);
+    } catch (err) {
+      lastErr = err;
+      const retryable = !err.statusCode || err.statusCode >= 500;
+      if (!retryable || attempt === maxAttempts) break;
+      await sleep(delayMs);
+    }
+  }
+  throw lastErr;
+};
 
 /**
  * Search for a user by email:

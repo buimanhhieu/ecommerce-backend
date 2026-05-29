@@ -1,6 +1,7 @@
 package com.ecommerce.order_service.component;
 
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
+import io.github.resilience4j.retry.annotation.Retry;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -20,6 +21,7 @@ public class CartClient {
     @Value("${services.cart-url}")
     private String cartServiceUrl;
 
+    @Retry(name = "cartService")
     @CircuitBreaker(name = "cartService", fallbackMethod = "clearCartFallback")
     public void clearCart(String userId) {
         HttpHeaders headers = new HttpHeaders();

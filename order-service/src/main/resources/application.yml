@@ -49,7 +49,25 @@ aws:
     bucket: ${AWS_S3_BUCKET:ecommerce-pool-zora}
 
 resilience4j:
+  # Thứ tự aspect: retry (giá trị nhỏ = bên trong) chạy TRƯỚC, circuit breaker (giá trị lớn = bên ngoài)
+  # bọc ngoài → retry các lỗi tạm thời, hết số lần mới tới fallback của circuit breaker.
+  retry:
+    retry-aspect-order: 1
+    instances:
+      productService:
+        max-attempts: 3
+        wait-duration: 3s
+        retry-exceptions:
+          - org.springframework.web.client.ResourceAccessException
+          - org.springframework.web.client.HttpServerErrorException
+      cartService:
+        max-attempts: 3
+        wait-duration: 3s
+        retry-exceptions:
+          - org.springframework.web.client.ResourceAccessException
+          - org.springframework.web.client.HttpServerErrorException
   circuitbreaker:
+    circuit-breaker-aspect-order: 2
     instances:
       productService:
         slidingWindowSize: 10

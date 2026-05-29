@@ -4,6 +4,7 @@ import com.ecommerce.order_service.dto.request.OrderItemRequest;
 import com.ecommerce.order_service.dto.request.OrderRequest;
 import com.ecommerce.order_service.exception.CustomException;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
+import io.github.resilience4j.retry.annotation.Retry;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -25,6 +26,7 @@ public class OrderValidator {
     @Value("${services.product-url}")
     private String productServiceUrl;
 
+    @Retry(name = "productService")
     @CircuitBreaker(name = "productService", fallbackMethod = "validateStockFallback")
     public Map<String, Double> validateStock(OrderRequest request) {
         if (request.getItems() == null || request.getItems().isEmpty()) return new HashMap<>();
@@ -75,6 +77,7 @@ public class OrderValidator {
         return new HashMap<>();
     }
 
+    @Retry(name = "productService")
     @CircuitBreaker(name = "productService", fallbackMethod = "decrementStockFallback")
     public void decrementStock(List<OrderItemRequest> items) {
         if (items == null) return;
