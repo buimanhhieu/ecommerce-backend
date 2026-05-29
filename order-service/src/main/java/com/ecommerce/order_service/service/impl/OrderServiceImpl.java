@@ -337,7 +337,7 @@ public class OrderServiceImpl implements OrderService {
 
     @Override
     @Transactional
-    public OrderResponse requestDispute(String id, String buyerId, String reason) {
+    public OrderResponse requestDispute(String id, String buyerId, String reason, List<String> evidenceUrls) {
         Order order = repository.findById(id)
                 .orElseThrow(() -> new CustomException("Order not found", HttpStatus.NOT_FOUND));
 
@@ -355,6 +355,7 @@ public class OrderServiceImpl implements OrderService {
 
         order.setStatus("DISPUTED");
         order.setDisputeReason(reason);
+        order.setDisputeEvidenceUrls(evidenceUrls);
         
         OrderResponse response = mapToResponse(repository.save(order));
         String eventSellerId = (order.getItems() == null || order.getItems().isEmpty()) ? null : order.getItems().get(0).getSellerId();
@@ -701,6 +702,7 @@ public class OrderServiceImpl implements OrderService {
                 .deliveredAt(order.getDeliveredAt())
                 .disputeReason(order.getDisputeReason())
                 .isDisputeResolved(order.getIsDisputeResolved())
+                .disputeEvidenceUrls(order.getDisputeEvidenceUrls())
                 .shippingAddress(addressResponse)
                 .items(itemsResponse)
                 .createdAt(order.getCreatedAt())

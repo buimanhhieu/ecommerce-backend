@@ -33,7 +33,7 @@ public interface OrderService {
 
     OrderResponse updatePaymentStatus(String id, String paymentStatus);
 
-    OrderResponse requestDispute(String orderId, String buyerId, String reason);
+    OrderResponse requestDispute(String orderId, String buyerId, String reason, List<String> evidenceUrls);
 
     OrderResponse sellerApproveRefund(String orderId, String sellerId);
 

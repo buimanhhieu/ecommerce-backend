@@ -206,7 +206,6 @@ public interface OrderRepository extends JpaRepository<Order, String> {
         """, nativeQuery = true)
     List<Object[]> adminRevenueBySellerTop(@Param("limit") int limit);
 
-    // Admin: export CSV — đơn DELIVERED trong khoảng thời gian
     @Query(value = """
         SELECT o.id, o.user_id, o.total_price, o.created_at, o.delivered_at,
                oi.seller_id, oi.product_name, oi.quantity, oi.price, oi.subtotal
@@ -217,4 +216,7 @@ public interface OrderRepository extends JpaRepository<Order, String> {
         ORDER BY o.created_at DESC
         """, nativeQuery = true)
     List<Object[]> adminExportRevenue(@Param("since") LocalDateTime since);
+
+    @Query(value = "SELECT * FROM orders WHERE status IN ('REFUNDED', 'DELIVERED', 'CANCELLED') AND updated_at < :threshold AND dispute_evidence_urls IS NOT NULL AND jsonb_array_length(dispute_evidence_urls) > 0", nativeQuery = true)
+    List<Order> findOldOrdersWithEvidences(@Param("threshold") LocalDateTime threshold);
 }
