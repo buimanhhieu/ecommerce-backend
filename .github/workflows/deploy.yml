@@ -55,8 +55,38 @@ jobs:
             echo "has_changes=true" >> "$GITHUB_OUTPUT"
           fi
 
-  build:
+  test:
     needs: changes
+    if: needs.changes.outputs.has_changes == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service: ${{ fromJSON(needs.changes.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        if: matrix.service != 'chat-service'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Run unit tests (${{ matrix.service }})
+        if: matrix.service != 'chat-service'
+        run: |
+          cd ${{ matrix.service }}
+          chmod +x mvnw
+          ./mvnw -B test
+
+      - name: Skip tests (chat-service chưa có test suite)
+        if: matrix.service == 'chat-service'
+        run: echo "chat-service has no test suite yet - skipping"
+
+  build:
+    needs: [changes, test]
     if: needs.changes.outputs.has_changes == 'true'
     runs-on: ubuntu-latest
     permissions:
