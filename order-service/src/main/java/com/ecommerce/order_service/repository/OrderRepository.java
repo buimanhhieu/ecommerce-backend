@@ -25,6 +25,9 @@ public interface OrderRepository extends JpaRepository<Order, String> {
     @Query("SELECT o FROM Order o WHERE o.status = 'DELIVERED' AND o.deliveredAt < :thresholdDate AND NOT EXISTS (SELECT r FROM RefundRequest r WHERE r.orderId = o.id)")
     List<Order> findExpiredDeliveredOrders(@Param("thresholdDate") LocalDateTime thresholdDate);
 
+    @Query("SELECT o FROM Order o WHERE o.status = 'PENDING' AND o.paymentStatus = 'PENDING' AND o.paymentMethod != 'COD'")
+    List<Order> findPendingOnlineOrders();
+
     Page<Order> findByUserId(String userId, Pageable pageable);
 
     // Paginated — subquery avoids Hibernate in-memory pagination warning on JOIN FETCH

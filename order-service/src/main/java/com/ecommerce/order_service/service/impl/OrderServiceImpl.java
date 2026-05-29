@@ -231,11 +231,34 @@ public class OrderServiceImpl implements OrderService {
 
     @Override
     @Transactional
-    public OrderResponse cancelOrder(String id, String userId) {
+    public OrderResponse updatePaymentMethod(String id, String paymentMethod, String userId) {
         Order order = repository.findById(id)
                 .orElseThrow(() -> new CustomException("Order not found", HttpStatus.NOT_FOUND));
 
         if (!order.getUserId().equals(userId)) {
+            throw new CustomException("Access denied", HttpStatus.FORBIDDEN);
+        }
+
+        if (!"PENDING".equals(order.getStatus()) || !"PENDING".equals(order.getPaymentStatus())) {
+            throw new CustomException("Chỉ có thể đổi phương thức thanh toán cho đơn hàng chờ thanh toán", HttpStatus.BAD_REQUEST);
+        }
+
+        List<String> validMethods = List.of("COD", "ONLINE", "MOMO", "PAYOS", "STRIPE");
+        if (!validMethods.contains(paymentMethod)) {
+            throw new CustomException("Phương thức thanh toán không hợp lệ", HttpStatus.BAD_REQUEST);
+        }
+
+        order.setPaymentMethod(paymentMethod);
+        return mapToResponse(repository.save(order));
+    }
+
+    @Override
+    @Transactional
+    public OrderResponse cancelOrder(String id, String userId) {
+        Order order = repository.findById(id)
+                .orElseThrow(() -> new CustomException("Order not found", HttpStatus.NOT_FOUND));
+
+        if (!"SYSTEM".equals(userId) && !order.getUserId().equals(userId)) {
             throw new CustomException("Access denied", HttpStatus.FORBIDDEN);
         }
 

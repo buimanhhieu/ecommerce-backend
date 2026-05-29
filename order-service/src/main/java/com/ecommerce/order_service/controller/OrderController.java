@@ -160,6 +160,14 @@ public class OrderController {
         return orderService.updatePaymentStatus(id, paymentStatus);
     }
 
+    // Cập nhật phương thức thanh toán
+    @PatchMapping("/{id}/payment-method")
+    public OrderResponse updatePaymentMethod(@PathVariable String id,
+                                             @RequestParam String paymentMethod,
+                                             @RequestHeader(value = "X-User-Id") String userId) {
+        return orderService.updatePaymentMethod(id, paymentMethod, userId);
+    }
+
     // User hủy đơn hàng của chính mình
     @PatchMapping("/{id}/cancel")
     public OrderResponse cancelOrder(@PathVariable String id,
