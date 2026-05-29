@@ -23,31 +23,31 @@ public class DisputeEvidenceCleanupJob {
     @Scheduled(cron = "0 0 2 1 * ?")
     public void cleanupOldDisputeEvidences() {
         log.info("Starting dispute evidence cleanup job...");
-        LocalDateTime threshold = LocalDateTime.now().minusMonths(3);
+        // LocalDateTime threshold = LocalDateTime.now().minusMonths(3);
 
-        List<Order> oldOrders = orderRepository.findOldOrdersWithEvidences(threshold);
+        // List<Order> oldOrders = orderRepository.findOldOrdersWithEvidences(threshold);
 
-        if (oldOrders.isEmpty()) {
-            log.info("No old orders found for evidence cleanup.");
-            return;
-        }
+        // if (oldOrders.isEmpty()) {
+        //     log.info("No old orders found for evidence cleanup.");
+        //     return;
+        // }
 
-        int deletedCount = 0;
-        for (Order order : oldOrders) {
-            try {
-                if (order.getDisputeEvidenceUrls() != null) {
-                    for (String url : order.getDisputeEvidenceUrls()) {
-                        s3Service.deleteFile(url);
-                        deletedCount++;
-                    }
-                    order.setDisputeEvidenceUrls(null);
-                    orderRepository.save(order);
-                }
-            } catch (Exception e) {
-                log.error("Failed to cleanup evidence for order {}", order.getId(), e);
-            }
-        }
+        // int deletedCount = 0;
+        // for (Order order : oldOrders) {
+        //     try {
+        //         if (order.getDisputeEvidenceUrls() != null) {
+        //             for (String url : order.getDisputeEvidenceUrls()) {
+        //                 s3Service.deleteFile(url);
+        //                 deletedCount++;
+        //             }
+        //             order.setDisputeEvidenceUrls(null);
+        //             orderRepository.save(order);
+        //         }
+        //     } catch (Exception e) {
+        //         log.error("Failed to cleanup evidence for order {}", order.getId(), e);
+        //     }
+        // }
 
-        log.info("Dispute evidence cleanup job completed. Deleted {} files from S3.", deletedCount);
+        // log.info("Dispute evidence cleanup job completed. Deleted {} files from S3.", deletedCount);
     }
 }

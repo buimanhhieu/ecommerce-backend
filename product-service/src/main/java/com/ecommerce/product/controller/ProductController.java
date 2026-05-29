@@ -217,5 +217,17 @@ public class ProductController {
             @RequestBody com.ecommerce.product.dto.request.StockCheckRequest request) {
         return ResponseEntity.ok(productService.checkStock(request));
     }
+    /**
+     * POST /api/products/{id}/increment-stock
+     * Internal endpoint — chỉ gọi từ order-service để cộng lại tồn kho khi hủy đơn hàng
+     */
+    @PostMapping("/{id}/increment-stock")
+    public ResponseEntity<Void> incrementStock(
+            @PathVariable("id") String productId,
+            @RequestParam(value = "variantId", required = false) String variantId,
+            @RequestParam("quantity") int quantity) {
+        productService.incrementStock(productId, variantId, quantity);
+        return ResponseEntity.ok().build();
+    }
 
 }

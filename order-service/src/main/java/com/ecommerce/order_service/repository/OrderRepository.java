@@ -22,6 +22,9 @@ public interface OrderRepository extends JpaRepository<Order, String> {
     @Query("SELECT o FROM Order o WHERE o.status = 'SHIPPING' AND o.updatedAt < :thresholdDate")
     List<Order> findOverdueShippedOrders(@Param("thresholdDate") LocalDateTime thresholdDate);
 
+    @Query("SELECT o FROM Order o WHERE o.status = 'DELIVERED' AND o.deliveredAt < :thresholdDate AND NOT EXISTS (SELECT r FROM RefundRequest r WHERE r.orderId = o.id)")
+    List<Order> findExpiredDeliveredOrders(@Param("thresholdDate") LocalDateTime thresholdDate);
+
     Page<Order> findByUserId(String userId, Pageable pageable);
 
     // Paginated — subquery avoids Hibernate in-memory pagination warning on JOIN FETCH
@@ -217,6 +220,6 @@ public interface OrderRepository extends JpaRepository<Order, String> {
         """, nativeQuery = true)
     List<Object[]> adminExportRevenue(@Param("since") LocalDateTime since);
 
-    @Query(value = "SELECT * FROM orders WHERE status IN ('REFUNDED', 'DELIVERED', 'CANCELLED') AND updated_at < :threshold AND dispute_evidence_urls IS NOT NULL AND jsonb_array_length(dispute_evidence_urls) > 0", nativeQuery = true)
-    List<Order> findOldOrdersWithEvidences(@Param("threshold") LocalDateTime threshold);
+    // @Query(value = "SELECT * FROM orders WHERE status IN ('REFUNDED', 'DELIVERED', 'CANCELLED') AND updated_at < :threshold AND dispute_evidence_urls IS NOT NULL AND jsonb_array_length(dispute_evidence_urls) > 0", nativeQuery = true)
+    // List<Order> findOldOrdersWithEvidences(@Param("threshold") LocalDateTime threshold);
 }

@@ -12,7 +12,13 @@ import com.ecommerce.order_service.entity.ShippingAddress;
 import com.ecommerce.order_service.exception.CustomException;
 import com.ecommerce.order_service.repository.OrderRepository;
 import com.ecommerce.order_service.repository.PaymentTransactionRepository;
+import com.ecommerce.order_service.repository.RefundRequestRepository;
 import com.ecommerce.order_service.entity.PaymentTransaction;
+import com.ecommerce.order_service.entity.RefundRequest;
+import com.ecommerce.order_service.entity.RefundItem;
+import com.ecommerce.order_service.entity.ReturnShipment;
+import com.ecommerce.order_service.dto.request.RefundCreateRequest;
+import com.ecommerce.order_service.dto.request.ReturnLogisticsRequest;
 import com.ecommerce.order_service.service.OrderService;
 import com.ecommerce.order_service.service.VoucherService;
 import lombok.RequiredArgsConstructor;
@@ -35,6 +41,7 @@ public class OrderServiceImpl implements OrderService {
 
     private final OrderRepository repository;
     private final PaymentTransactionRepository paymentTransactionRepository;
+    private final RefundRequestRepository refundRequestRepository;
     private final OrderCalculator orderCalculator;
     private final OrderValidator orderValidator;
     private final OrderPersistenceHandler persistenceHandler;
@@ -232,11 +239,73 @@ public class OrderServiceImpl implements OrderService {
             throw new CustomException("Access denied", HttpStatus.FORBIDDEN);
         }
 
-        if (!"PENDING".equals(order.getStatus())) {
-            throw new CustomException("Only PENDING orders can be cancelled", HttpStatus.BAD_REQUEST);
+        if (!"PENDING".equals(order.getStatus()) && !"CONFIRMED".equals(order.getStatus())) {
+            throw new CustomException("Chỉ có thể hủy đơn hàng PENDING hoặc CONFIRMED", HttpStatus.BAD_REQUEST);
         }
 
         order.setStatus("CANCELLED");
+        
+        // Auto-Refund on Cancel
+        if ("PAID".equals(order.getPaymentStatus())) {
+            try {
+                String sellerId = order.getItems().isEmpty() ? "UNKNOWN_SELLER" : order.getItems().get(0).getSellerId();
+                double amount = order.getTotalPrice();
+                double commission = order.getTotalCommissionFee() != null ? order.getTotalCommissionFee() : amount * 0.05;
+                double shippingFee = order.getShippingFee() != null ? order.getShippingFee() : 0.0;
+                
+                // Bước 1: Rollback Escrow (Nội bộ ZORA)
+                String refundUrl = userServiceUrl + "/api/v1/internal/wallets/refund";
+                String orderName = getOrderName(order);
+                Map<String, Object> request = java.util.Map.of(
+                        "orderId", order.getId(),
+                        "orderName", orderName,
+                        "buyerId", order.getUserId(),
+                        "sellerId", sellerId,
+                        "paymentMethod", order.getPaymentMethod(),
+                        "totalAmount", amount,
+                        "commissionFee", commission,
+                        "shippingFee", shippingFee,
+                        "isDelivered", false
+                );
+                restTemplate.postForEntity(refundUrl, request, Void.class);
+
+                // Bước 2: Đánh dấu hoàn tiền ngay sau khi Escrow thành công
+                // (Nhất quán với approveRefund - tránh paymentStatus bị kẹt PAID nếu Gateway lỗi sau đó)
+                order.setPaymentStatus("REFUNDED");
+                
+                // Bước 3: Hoàn tiền qua cổng thanh toán thực tế (Stripe/MoMo)
+                if ("STRIPE".equalsIgnoreCase(order.getPaymentMethod()) || "ONLINE".equalsIgnoreCase(order.getPaymentMethod()) || "MOMO".equalsIgnoreCase(order.getPaymentMethod()) || "PAYOS".equalsIgnoreCase(order.getPaymentMethod())) {
+                    String paymentGatewayRefundUrl = paymentServiceUrl + "/payments/refund";
+                    
+                    String realTransactionId = paymentTransactionRepository.findByOrderId(order.getId())
+                            .map(PaymentTransaction::getProviderTransactionId)
+                            .orElse(order.getId());
+
+                    String gatewayMethod = "ONLINE".equalsIgnoreCase(order.getPaymentMethod()) ? "STRIPE" : order.getPaymentMethod();
+
+                    Map<String, Object> gatewayRequest = java.util.Map.of(
+                            "method", gatewayMethod,
+                            "transactionId", realTransactionId,
+                            "amount", amount
+                    );
+                    
+                    try {
+                        restTemplate.postForEntity(paymentGatewayRefundUrl, gatewayRequest, Void.class);
+                    } catch (Exception ex) {
+                        // Gateway lỗi nhưng Escrow đã được rollback rồi. paymentStatus=REFUNDED vẫn được lưu.
+                        // Admin cần xử lý thủ công phần gateway nếu cần.
+                        log.error("Warning: Gateway refund failed for Cancelled Order {}. Internal refund succeeded. Manual gateway refund might be required.", order.getId(), ex);
+                    }
+                }
+            } catch (Exception e) {
+                log.error("Failed to process auto-refund for cancelled order {}", order.getId(), e);
+                throw new CustomException("Lỗi hệ thống khi hoàn tiền tự động", HttpStatus.INTERNAL_SERVER_ERROR);
+            }
+        }
+        
+        // Rollback Inventory
+        orderValidator.incrementStock(order.getItems());
+
         OrderResponse response = mapToResponse(repository.save(order));
         String eventSellerId = (order.getItems() == null || order.getItems().isEmpty()) ? null : order.getItems().get(0).getSellerId();
         orderEventPublisher.scheduleOrderStatusChanged(order.getId(), order.getUserId(), eventSellerId, order.getStatus(), null);
@@ -337,7 +406,7 @@ public class OrderServiceImpl implements OrderService {
 
     @Override
     @Transactional
-    public OrderResponse requestDispute(String id, String buyerId, String reason, List<String> evidenceUrls) {
+    public OrderResponse requestDispute(String id, String buyerId, RefundCreateRequest request) {
         Order order = repository.findById(id)
                 .orElseThrow(() -> new CustomException("Order not found", HttpStatus.NOT_FOUND));
 
@@ -349,18 +418,92 @@ public class OrderServiceImpl implements OrderService {
             throw new CustomException("Chỉ có thể khiếu nại đơn hàng đang giao hoặc đã giao", HttpStatus.BAD_REQUEST);
         }
 
-        if (Boolean.TRUE.equals(order.getIsDisputeResolved())) {
-            throw new CustomException("Khiếu nại của đơn hàng này đã được xử lý xong và không thể khiếu nại lại", HttpStatus.BAD_REQUEST);
+        if (order.getDeliveredAt() != null && order.getDeliveredAt().plusDays(15).isBefore(LocalDateTime.now())) {
+            throw new CustomException("Đã quá 15 ngày kể từ ngày giao hàng, không thể khiếu nại", HttpStatus.BAD_REQUEST);
+        }
+
+        if (refundRequestRepository.findByOrderId(id).isPresent()) {
+            throw new CustomException("Khiếu nại của đơn hàng này đã tồn tại", HttpStatus.BAD_REQUEST);
         }
 
         order.setStatus("DISPUTED");
-        order.setDisputeReason(reason);
-        order.setDisputeEvidenceUrls(evidenceUrls);
+        
+        RefundRequest refundRequest = RefundRequest.builder()
+                .orderId(order.getId())
+                .buyerId(buyerId)
+                .sellerId(order.getItems().get(0).getSellerId())
+                .type(request.getType())
+                .status("REQUESTED")
+                .reason(request.getReason())
+                .evidenceUrls(request.getEvidenceUrls())
+                .build();
+                
+        List<RefundItem> items = request.getItems().stream().map(reqItem -> RefundItem.builder()
+                .refundRequest(refundRequest)
+                .orderItemId(reqItem.getOrderItemId())
+                .quantity(reqItem.getQuantity())
+                .build()).toList();
+        refundRequest.setItems(items);
+        refundRequestRepository.save(refundRequest);
         
         OrderResponse response = mapToResponse(repository.save(order));
         String eventSellerId = (order.getItems() == null || order.getItems().isEmpty()) ? null : order.getItems().get(0).getSellerId();
         orderEventPublisher.scheduleOrderStatusChanged(order.getId(), order.getUserId(), eventSellerId, order.getStatus(), null);
         return response;
+    }
+
+    @Override
+    @Transactional
+    public OrderResponse chooseLogistics(String orderId, String buyerId, ReturnLogisticsRequest request) {
+        RefundRequest refundRequest = refundRequestRepository.findByOrderId(orderId)
+                .orElseThrow(() -> new CustomException("Không tìm thấy yêu cầu khiếu nại", HttpStatus.NOT_FOUND));
+        
+        if (!refundRequest.getBuyerId().equals(buyerId)) {
+            throw new CustomException("Access denied", HttpStatus.FORBIDDEN);
+        }
+
+        if (!"WAITING_FOR_RETURN".equals(refundRequest.getStatus())) {
+            throw new CustomException("Không thể chọn đơn vị vận chuyển ở trạng thái này", HttpStatus.BAD_REQUEST);
+        }
+
+        ReturnShipment shipment = ReturnShipment.builder()
+                .refundRequest(refundRequest)
+                .shippingMethod(request.getShippingMethod())
+                .trackingCode("SELF_ARRANGE".equals(request.getShippingMethod()) ? request.getTrackingCode() : "ZORA-RET-" + java.util.UUID.randomUUID().toString().substring(0, 8).toUpperCase())
+                .carrier("SELF_ARRANGE".equals(request.getShippingMethod()) ? request.getCarrier() : "Giao Hàng Nhanh")
+                .status("PENDING")
+                .shippedAt(LocalDateTime.now())
+                .build();
+        
+        refundRequest.setReturnShipment(shipment);
+        refundRequest.setStatus("RETURN_SHIPPING");
+        refundRequestRepository.save(refundRequest);
+
+        Order order = repository.findById(orderId).orElseThrow();
+        return mapToResponse(order);
+    }
+
+    @Override
+    @Transactional
+    public OrderResponse confirmReturnReceived(String orderId, String sellerId) {
+        RefundRequest refundRequest = refundRequestRepository.findByOrderId(orderId)
+                .orElseThrow(() -> new CustomException("Không tìm thấy yêu cầu khiếu nại", HttpStatus.NOT_FOUND));
+                
+        if (!refundRequest.getSellerId().equals(sellerId)) {
+            throw new CustomException("Access denied", HttpStatus.FORBIDDEN);
+        }
+        
+        if (!"RETURN_SHIPPING".equals(refundRequest.getStatus())) {
+            throw new CustomException("Đơn hàng chưa được vận chuyển", HttpStatus.BAD_REQUEST);
+        }
+
+        refundRequest.getReturnShipment().setStatus("DELIVERED");
+        refundRequest.getReturnShipment().setReceivedAt(LocalDateTime.now());
+        refundRequest.setStatus("RETURN_RECEIVED");
+        refundRequestRepository.save(refundRequest);
+
+        Order order = repository.findById(orderId).orElseThrow();
+        return mapToResponse(order);
     }
 
     @Override
@@ -381,6 +524,52 @@ public class OrderServiceImpl implements OrderService {
 
     @Override
     @Transactional
+    public OrderResponse escalateDispute(String orderId, String callerId, Map<String, Object> body) {
+        Order order = repository.findById(orderId)
+                .orElseThrow(() -> new CustomException("Order not found", HttpStatus.NOT_FOUND));
+
+        if (!"DISPUTED".equals(order.getStatus())) {
+            throw new CustomException("Đơn hàng không ở trạng thái khiếu nại", HttpStatus.BAD_REQUEST);
+        }
+        
+        RefundRequest refundReq = refundRequestRepository.findByOrderId(orderId)
+                .orElseThrow(() -> new CustomException("Không tìm thấy yêu cầu khiếu nại", HttpStatus.NOT_FOUND));
+
+        boolean isSeller = callerId != null && order.getItems().stream().anyMatch(i -> callerId.equals(i.getSellerId()));
+        boolean isBuyer = callerId != null && callerId.equals(order.getUserId());
+        
+        if (!isSeller && !isBuyer) {
+            throw new CustomException("Không có quyền thao tác", HttpStatus.FORBIDDEN);
+        }
+
+        if ("REQUESTED".equals(refundReq.getStatus()) || "RETURN_RECEIVED".equals(refundReq.getStatus())) {
+            if (isSeller) {
+                if (body != null) {
+                    if (body.containsKey("sellerEvidenceUrls")) {
+                        refundReq.setSellerEvidenceUrls((List<String>) body.get("sellerEvidenceUrls"));
+                    }
+                    if (body.containsKey("sellerDisputeReason")) {
+                        refundReq.setSellerDisputeReason((String) body.get("sellerDisputeReason"));
+                    }
+                }
+                if ("RETURN_RECEIVED".equals(refundReq.getStatus())) {
+                    refundReq.setStatus("DISPUTED_BY_SELLER");
+                } else {
+                    refundReq.setStatus("UNDER_REVIEW");
+                }
+            } else {
+                refundReq.setStatus("UNDER_REVIEW");
+            }
+        } else {
+            throw new CustomException("Trạng thái khiếu nại không hợp lệ để nhờ Admin phân xử", HttpStatus.BAD_REQUEST);
+        }
+
+        refundRequestRepository.save(refundReq);
+        return mapToResponse(order);
+    }
+
+    @Override
+    @Transactional
     public OrderResponse approveRefund(String id, String adminNote) {
         Order order = repository.findById(id)
                 .orElseThrow(() -> new CustomException("Order not found", HttpStatus.NOT_FOUND));
@@ -389,12 +578,25 @@ public class OrderServiceImpl implements OrderService {
             throw new CustomException("Chỉ có thể hoàn tiền cho đơn hàng đang bị khiếu nại", HttpStatus.BAD_REQUEST);
         }
 
+        RefundRequest refundRequest = refundRequestRepository.findByOrderId(id)
+                .orElseThrow(() -> new CustomException("Không tìm thấy yêu cầu khiếu nại", HttpStatus.NOT_FOUND));
+
+        if ("RETURN_AND_REFUND".equals(refundRequest.getType()) && 
+            ("REQUESTED".equals(refundRequest.getStatus()) || "UNDER_REVIEW".equals(refundRequest.getStatus()))) {
+            // Chuyển sang chờ trả hàng
+            refundRequest.setStatus("WAITING_FOR_RETURN");
+            refundRequestRepository.save(refundRequest);
+            // Không hoàn tiền ngay
+            return mapToResponse(order);
+        }
+
         boolean wasAlreadyPaid = "PAID".equals(order.getPaymentStatus());
         boolean wasAlreadyDelivered = order.getDeliveredAt() != null;
 
         order.setStatus("REFUNDED");
         order.setPaymentStatus("REFUNDED");
-        order.setIsDisputeResolved(true);
+        refundRequest.setStatus("REFUNDED");
+        refundRequestRepository.save(refundRequest);
 
         boolean hasMoneyToRefund = false;
         if ("STRIPE".equalsIgnoreCase(order.getPaymentMethod()) || "ONLINE".equalsIgnoreCase(order.getPaymentMethod()) || "MOMO".equalsIgnoreCase(order.getPaymentMethod()) || "PAYOS".equalsIgnoreCase(order.getPaymentMethod())) {
@@ -476,7 +678,11 @@ public class OrderServiceImpl implements OrderService {
 
         // Bác bỏ khiếu nại -> Đơn hàng coi như đã giao xong
         order.setStatus("DELIVERED");
-        order.setIsDisputeResolved(true);
+        
+        refundRequestRepository.findByOrderId(id).ifPresent(refundRequest -> {
+            refundRequest.setStatus("REJECTED");
+            refundRequestRepository.save(refundRequest);
+        });
         if (!wasAlreadyDelivered) {
             order.setDeliveredAt(LocalDateTime.now());
             if ("COD".equals(order.getPaymentMethod()) && !"PAID".equals(order.getPaymentStatus())) {
@@ -700,10 +906,8 @@ public class OrderServiceImpl implements OrderService {
                 .shippingProvider(order.getShippingProvider())
                 .estimatedDeliveryDate(order.getEstimatedDeliveryDate())
                 .deliveredAt(order.getDeliveredAt())
-                .disputeReason(order.getDisputeReason())
-                .isDisputeResolved(order.getIsDisputeResolved())
-                .disputeEvidenceUrls(order.getDisputeEvidenceUrls())
                 .shippingAddress(addressResponse)
+                .refundRequest(mapRefundRequest(order.getId()))
                 .items(itemsResponse)
                 .createdAt(order.getCreatedAt())
                 .updatedAt(order.getUpdatedAt())
@@ -719,5 +923,32 @@ public class OrderServiceImpl implements OrderService {
             name += " và " + (order.getItems().size() - 1) + " sản phẩm khác";
         }
         return name;
+    }
+
+    private RefundRequestResponse mapRefundRequest(String orderId) {
+        return refundRequestRepository.findByOrderId(orderId).map(req -> RefundRequestResponse.builder()
+                .id(req.getId())
+                .type(req.getType())
+                .status(req.getStatus())
+                .reason(req.getReason())
+                .requestedAmount(req.getRequestedAmount())
+                .approvedAmount(req.getApprovedAmount())
+                .evidenceUrls(req.getEvidenceUrls())
+                .sellerEvidenceUrls(req.getSellerEvidenceUrls())
+                .sellerDisputeReason(req.getSellerDisputeReason())
+                .createdAt(req.getCreatedAt())
+                .updatedAt(req.getUpdatedAt())
+                .items(req.getItems() != null ? req.getItems().stream().map(i -> RefundItemResponse.builder()
+                        .orderItemId(i.getOrderItemId())
+                        .quantity(i.getQuantity())
+                        .build()).toList() : List.of())
+                .returnShipment(req.getReturnShipment() != null ? ReturnShipmentResponse.builder()
+                        .shippingMethod(req.getReturnShipment().getShippingMethod())
+                        .trackingCode(req.getReturnShipment().getTrackingCode())
+                        .carrier(req.getReturnShipment().getCarrier())
+                        .status(req.getReturnShipment().getStatus())
+                        .shippedAt(req.getReturnShipment().getShippedAt())
+                        .build() : null)
+                .build()).orElse(null);
     }
 }

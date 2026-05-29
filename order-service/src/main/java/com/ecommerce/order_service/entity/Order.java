@@ -6,8 +6,6 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
-import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "orders")
@@ -38,16 +36,7 @@ public class Order {
     private LocalDate estimatedDeliveryDate;
     private LocalDateTime deliveredAt;
     
-    @Column(name = "dispute_reason", length = 500)
-    private String disputeReason;
 
-    @Column(name = "is_dispute_resolved")
-    @Builder.Default
-    private Boolean isDisputeResolved = false;
-
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "dispute_evidence_urls", columnDefinition = "jsonb")
-    private List<String> disputeEvidenceUrls;
 
     @Column(name = "voucher_id", length = 36)
     private String voucherId;
