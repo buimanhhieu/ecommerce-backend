@@ -30,6 +30,9 @@ class OrderControllerTest {
     @MockitoBean
     private OrderRepository orderRepository;
 
+    @MockitoBean
+    private com.ecommerce.order_service.service.S3Service s3Service;
+
     @Test
     void getByIdReturnsOrder() throws Exception {
         OrderResponse resp = OrderResponse.builder()
