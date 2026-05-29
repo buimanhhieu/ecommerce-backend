@@ -2,6 +2,7 @@ package com.ecommerce.order_service.component;
 
 import com.ecommerce.order_service.dto.request.OrderItemRequest;
 import com.ecommerce.order_service.dto.request.OrderRequest;
+import com.ecommerce.order_service.entity.OrderItem;
 import com.ecommerce.order_service.exception.CustomException;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import lombok.RequiredArgsConstructor;
@@ -88,6 +89,22 @@ public class OrderValidator {
 
     public void decrementStockFallback(List<OrderItemRequest> items, Throwable t) {
         log.error("Decrement stock thất bại (circuit open), cần reconcile thủ công. Lý do: {}",
+                t.getMessage());
+    }
+
+    @CircuitBreaker(name = "productService", fallbackMethod = "incrementStockFallback")
+    public void incrementStock(List<OrderItem> items) {
+        if (items == null) return;
+        for (var item : items) {
+            String url = productServiceUrl + "/products/" + item.getProductId()
+                    + "/increment-stock?quantity=" + item.getQuantity()
+                    + (item.getVariantId() != null ? "&variantId=" + item.getVariantId() : "");
+            restTemplate.postForEntity(url, null, Void.class);
+        }
+    }
+
+    public void incrementStockFallback(List<OrderItem> items, Throwable t) {
+        log.error("Increment stock thất bại (circuit open) khi hủy đơn, cần reconcile thủ công. Lý do: {}",
                 t.getMessage());
     }
 }

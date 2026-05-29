@@ -239,11 +239,73 @@ public class OrderServiceImpl implements OrderService {
             throw new CustomException("Access denied", HttpStatus.FORBIDDEN);
         }
 
-        if (!"PENDING".equals(order.getStatus())) {
-            throw new CustomException("Only PENDING orders can be cancelled", HttpStatus.BAD_REQUEST);
+        if (!"PENDING".equals(order.getStatus()) && !"CONFIRMED".equals(order.getStatus())) {
+            throw new CustomException("Chỉ có thể hủy đơn hàng PENDING hoặc CONFIRMED", HttpStatus.BAD_REQUEST);
         }
 
         order.setStatus("CANCELLED");
+        
+        // Auto-Refund on Cancel
+        if ("PAID".equals(order.getPaymentStatus())) {
+            try {
+                String sellerId = order.getItems().isEmpty() ? "UNKNOWN_SELLER" : order.getItems().get(0).getSellerId();
+                double amount = order.getTotalPrice();
+                double commission = order.getTotalCommissionFee() != null ? order.getTotalCommissionFee() : amount * 0.05;
+                double shippingFee = order.getShippingFee() != null ? order.getShippingFee() : 0.0;
+                
+                // Bước 1: Rollback Escrow (Nội bộ ZORA)
+                String refundUrl = userServiceUrl + "/api/v1/internal/wallets/refund";
+                String orderName = getOrderName(order);
+                Map<String, Object> request = java.util.Map.of(
+                        "orderId", order.getId(),
+                        "orderName", orderName,
+                        "buyerId", order.getUserId(),
+                        "sellerId", sellerId,
+                        "paymentMethod", order.getPaymentMethod(),
+                        "totalAmount", amount,
+                        "commissionFee", commission,
+                        "shippingFee", shippingFee,
+                        "isDelivered", false
+                );
+                restTemplate.postForEntity(refundUrl, request, Void.class);
+
+                // Bước 2: Đánh dấu hoàn tiền ngay sau khi Escrow thành công
+                // (Nhất quán với approveRefund - tránh paymentStatus bị kẹt PAID nếu Gateway lỗi sau đó)
+                order.setPaymentStatus("REFUNDED");
+                
+                // Bước 3: Hoàn tiền qua cổng thanh toán thực tế (Stripe/MoMo)
+                if ("STRIPE".equalsIgnoreCase(order.getPaymentMethod()) || "ONLINE".equalsIgnoreCase(order.getPaymentMethod()) || "MOMO".equalsIgnoreCase(order.getPaymentMethod()) || "PAYOS".equalsIgnoreCase(order.getPaymentMethod())) {
+                    String paymentGatewayRefundUrl = paymentServiceUrl + "/payments/refund";
+                    
+                    String realTransactionId = paymentTransactionRepository.findByOrderId(order.getId())
+                            .map(PaymentTransaction::getProviderTransactionId)
+                            .orElse(order.getId());
+
+                    String gatewayMethod = "ONLINE".equalsIgnoreCase(order.getPaymentMethod()) ? "STRIPE" : order.getPaymentMethod();
+
+                    Map<String, Object> gatewayRequest = java.util.Map.of(
+                            "method", gatewayMethod,
+                            "transactionId", realTransactionId,
+                            "amount", amount
+                    );
+                    
+                    try {
+                        restTemplate.postForEntity(paymentGatewayRefundUrl, gatewayRequest, Void.class);
+                    } catch (Exception ex) {
+                        // Gateway lỗi nhưng Escrow đã được rollback rồi. paymentStatus=REFUNDED vẫn được lưu.
+                        // Admin cần xử lý thủ công phần gateway nếu cần.
+                        log.error("Warning: Gateway refund failed for Cancelled Order {}. Internal refund succeeded. Manual gateway refund might be required.", order.getId(), ex);
+                    }
+                }
+            } catch (Exception e) {
+                log.error("Failed to process auto-refund for cancelled order {}", order.getId(), e);
+                throw new CustomException("Lỗi hệ thống khi hoàn tiền tự động", HttpStatus.INTERNAL_SERVER_ERROR);
+            }
+        }
+        
+        // Rollback Inventory
+        orderValidator.incrementStock(order.getItems());
+
         OrderResponse response = mapToResponse(repository.save(order));
         String eventSellerId = (order.getItems() == null || order.getItems().isEmpty()) ? null : order.getItems().get(0).getSellerId();
         orderEventPublisher.scheduleOrderStatusChanged(order.getId(), order.getUserId(), eventSellerId, order.getStatus(), null);

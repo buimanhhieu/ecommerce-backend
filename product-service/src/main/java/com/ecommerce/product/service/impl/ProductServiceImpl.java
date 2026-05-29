@@ -565,6 +565,22 @@ public class ProductServiceImpl implements ProductService {
     }
 
     @Override
+    @Transactional
+    @Caching(evict = {
+            @CacheEvict(value = "product", key = "#productId"),
+            @CacheEvict(value = "products", allEntries = true)
+    })
+    public void incrementStock(String productId, String variantId, int quantity) {
+        if (variantId != null && !variantId.isEmpty()) {
+            productVariantRepository.incrementStockAtomic(variantId, quantity);
+        } else {
+            productRepository.incrementStockAtomic(productId, quantity);
+        }
+        log.info("Stock incremented (rollback): productId={}, variantId={}, qty={}", productId, variantId, quantity);
+    }
+
+
+    @Override
     public List<com.ecommerce.product.dto.response.ReviewResponse> getReviewsByProductId(String productId) {
         return productReviewRepository.findByProductId(productId).stream().map(review -> {
             return com.ecommerce.product.dto.response.ReviewResponse.builder()
