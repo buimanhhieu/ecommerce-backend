@@ -1,6 +1,8 @@
 package com.ecommerce.order_service.controller;
 
 import com.ecommerce.order_service.dto.request.OrderRequest;
+import com.ecommerce.order_service.dto.request.RefundCreateRequest;
+import com.ecommerce.order_service.dto.request.ReturnLogisticsRequest;
 import com.ecommerce.order_service.dto.response.*;
 import com.ecommerce.order_service.repository.OrderRepository;
 import com.ecommerce.order_service.service.OrderService;
@@ -180,17 +182,34 @@ public class OrderController {
     @PostMapping("/{id}/dispute")
     public OrderResponse requestDispute(@PathVariable String id,
                                         @RequestHeader(value = "X-User-Id") String buyerId,
-                                        @RequestBody Map<String, Object> body) {
-        String reason = (String) body.get("reason");
-        @SuppressWarnings("unchecked")
-        List<String> evidenceUrls = (List<String>) body.get("evidenceUrls");
-        return orderService.requestDispute(id, buyerId, reason, evidenceUrls);
+                                        @Valid @RequestBody RefundCreateRequest request) {
+        return orderService.requestDispute(id, buyerId, request);
+    }
+
+    @PostMapping("/{id}/dispute/logistics")
+    public OrderResponse chooseLogistics(@PathVariable String id,
+                                         @RequestHeader(value = "X-User-Id") String buyerId,
+                                         @Valid @RequestBody ReturnLogisticsRequest request) {
+        return orderService.chooseLogistics(id, buyerId, request);
+    }
+
+    @PostMapping("/{id}/confirm-received")
+    public OrderResponse confirmReturnReceived(@PathVariable String id,
+                                               @RequestHeader(value = "X-User-Id") String sellerId) {
+        return orderService.confirmReturnReceived(id, sellerId);
     }
 
     @PostMapping("/{id}/seller-approve-refund")
     public OrderResponse sellerApproveRefund(@PathVariable String id,
                                              @RequestHeader(value = "X-User-Id") String sellerId) {
         return orderService.sellerApproveRefund(id, sellerId);
+    }
+
+    @PostMapping("/{id}/dispute/escalate")
+    public OrderResponse escalateDispute(@PathVariable String id,
+                                         @RequestHeader(value = "X-User-Id") String callerId,
+                                         @RequestBody(required = false) Map<String, Object> body) {
+        return orderService.escalateDispute(id, callerId, body);
     }
 
     @PostMapping("/admin/{id}/refund/approve")

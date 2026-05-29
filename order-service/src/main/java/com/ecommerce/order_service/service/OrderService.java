@@ -1,6 +1,8 @@
 package com.ecommerce.order_service.service;
 
 import com.ecommerce.order_service.dto.request.OrderRequest;
+import com.ecommerce.order_service.dto.request.RefundCreateRequest;
+import com.ecommerce.order_service.dto.request.ReturnLogisticsRequest;
 import com.ecommerce.order_service.dto.response.*;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -33,13 +35,19 @@ public interface OrderService {
 
     OrderResponse updatePaymentStatus(String id, String paymentStatus);
 
-    OrderResponse requestDispute(String orderId, String buyerId, String reason, List<String> evidenceUrls);
+    OrderResponse requestDispute(String orderId, String buyerId, RefundCreateRequest request);
+
+    OrderResponse chooseLogistics(String orderId, String buyerId, ReturnLogisticsRequest request);
+
+    OrderResponse confirmReturnReceived(String orderId, String sellerId);
 
     OrderResponse sellerApproveRefund(String orderId, String sellerId);
 
     OrderResponse approveRefund(String orderId, String adminNote);
 
     OrderResponse rejectRefund(String id, String adminNote);
+
+    OrderResponse escalateDispute(String orderId, String callerId, java.util.Map<String, Object> body);
 
     SellerStatsResponse getSellerStats(String sellerId);
 

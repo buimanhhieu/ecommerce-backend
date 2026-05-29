@@ -217,6 +217,6 @@ public interface OrderRepository extends JpaRepository<Order, String> {
         """, nativeQuery = true)
     List<Object[]> adminExportRevenue(@Param("since") LocalDateTime since);
 
-    @Query(value = "SELECT * FROM orders WHERE status IN ('REFUNDED', 'DELIVERED', 'CANCELLED') AND updated_at < :threshold AND dispute_evidence_urls IS NOT NULL AND jsonb_array_length(dispute_evidence_urls) > 0", nativeQuery = true)
-    List<Order> findOldOrdersWithEvidences(@Param("threshold") LocalDateTime threshold);
+    // @Query(value = "SELECT * FROM orders WHERE status IN ('REFUNDED', 'DELIVERED', 'CANCELLED') AND updated_at < :threshold AND dispute_evidence_urls IS NOT NULL AND jsonb_array_length(dispute_evidence_urls) > 0", nativeQuery = true)
+    // List<Order> findOldOrdersWithEvidences(@Param("threshold") LocalDateTime threshold);
 }
