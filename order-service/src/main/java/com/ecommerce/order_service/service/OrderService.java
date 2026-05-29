@@ -35,6 +35,8 @@ public interface OrderService {
 
     OrderResponse updatePaymentStatus(String id, String paymentStatus);
 
+    OrderResponse updatePaymentMethod(String id, String paymentMethod, String userId);
+
     OrderResponse requestDispute(String orderId, String buyerId, RefundCreateRequest request);
 
     OrderResponse chooseLogistics(String orderId, String buyerId, ReturnLogisticsRequest request);
