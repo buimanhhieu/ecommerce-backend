@@ -937,6 +937,7 @@ public class OrderServiceImpl implements OrderService {
                 .sellerEvidenceUrls(req.getSellerEvidenceUrls())
                 .sellerDisputeReason(req.getSellerDisputeReason())
                 .createdAt(req.getCreatedAt())
+                .updatedAt(req.getUpdatedAt())
                 .items(req.getItems() != null ? req.getItems().stream().map(i -> RefundItemResponse.builder()
                         .orderItemId(i.getOrderItemId())
                         .quantity(i.getQuantity())

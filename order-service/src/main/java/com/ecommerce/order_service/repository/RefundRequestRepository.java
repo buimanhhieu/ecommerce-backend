@@ -9,4 +9,7 @@ public interface RefundRequestRepository extends JpaRepository<RefundRequest, St
     Optional<RefundRequest> findByOrderId(String orderId);
     List<RefundRequest> findBySellerId(String sellerId);
     List<RefundRequest> findByBuyerId(String buyerId);
+
+    @org.springframework.data.jpa.repository.Query("SELECT r FROM RefundRequest r WHERE r.status = :status AND r.updatedAt < :thresholdDate")
+    List<RefundRequest> findByStatusAndUpdatedAtBefore(@org.springframework.data.repository.query.Param("status") String status, @org.springframework.data.repository.query.Param("thresholdDate") java.time.LocalDateTime thresholdDate);
 }

@@ -19,4 +19,5 @@ public class RefundRequestResponse {
     private List<RefundItemResponse> items;
     private ReturnShipmentResponse returnShipment;
     private LocalDateTime createdAt;
+    private LocalDateTime updatedAt;
 }
