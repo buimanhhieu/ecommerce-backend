@@ -266,27 +266,9 @@ Frontend kết nối với JWT trong query/auth.
 
 ---
 
-## API documentation
+## Documentation
 
-- Tổng quan request/response: [`API_DOCUMENTATION.md`](API_DOCUMENTATION.md)
-- Checkout flow: [`CHECKOUT_API.md`](CHECKOUT_API.md)
-- Postman collection: [`ecommerce-postman-collection.json`](ecommerce-postman-collection.json), [`cart-service-postman-collection.json`](cart-service-postman-collection.json), [`postman-checkout-collection.json`](postman-checkout-collection.json)
-- Audit chi tiết kiến trúc & bug: [`PROJECT_KNOWLEDGE.md`](PROJECT_KNOWLEDGE.md), [`../CLAUDE.md`](../CLAUDE.md)
-
----
-
-## Bug / debt đã biết
-
-Tổng hợp trong [`../CLAUDE.md`](../CLAUDE.md). Các điểm cần ưu tiên xử lý:
-
-1. `OrderRequest.totalPrice` do client gửi, server không tính lại → **security bug**.
-2. Decrement stock và publish Kafka không trong distributed transaction → cần outbox / saga.
-3. `ProductStatus` enum backend chỉ có `ACTIVE/DISABLED` (frontend gửi `INACTIVE` sẽ reject).
-4. Sort sản phẩm không có hiệu lực — query thiếu `ORDER BY` theo `sort` param.
-5. Server cart `CartItemResponse` thiếu `name`, thiếu `totalQuantity`.
-6. OTP dùng `java.util.Random` thay vì `SecureRandom`.
-7. `getMyOrders` / `getSellerOrders` không phân trang.
-8. payment-service chưa được implement (chỉ entry point).
+https://drive.google.com/drive/u/1/folders/1S1dkG2gz7OjvsMJ4fcuZobcjTI6MZXhH
 
 ---
 
@@ -317,5 +299,3 @@ ecommerce-platform/
 ## Liên kết
 
 - Frontend: [`../ecommerce-frontend/`](../ecommerce-frontend/)
-- Project audit & mức độ hoàn thiện từng feature: [`../CLAUDE.md`](../CLAUDE.md)
-- Deploy plan: [`../DEPLOY.md`](../DEPLOY.md), [`../DEPLOY_PLAN.md`](../DEPLOY_PLAN.md)
