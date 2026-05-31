@@ -40,6 +40,11 @@ const requireOwner = async (groupId, userId) => {
  * Create a new group, add creator as OWNER, add initial members.
  */
 const createGroup = async ({ creatorId, name, description = '', avatarUrl = '', initialMemberIds = [] }) => {
+  const uniqueMembers = [...new Set(initialMemberIds)].filter((id) => id !== creatorId);
+  if (uniqueMembers.length < 2) {
+    throw Object.assign(new Error('Nhóm phải có ít nhất 2 thành viên khác ngoài bạn'), { status: 400 });
+  }
+
   const group = await groupModel.createGroup(creatorId, name, description, avatarUrl);
   const { groupId } = group;
 
@@ -47,7 +52,6 @@ const createGroup = async ({ creatorId, name, description = '', avatarUrl = '', 
   await groupMemberModel.addMember(groupId, creatorId, 'OWNER');
 
   // Add initial members
-  const uniqueMembers = [...new Set(initialMemberIds)].filter((id) => id !== creatorId);
   await Promise.all(uniqueMembers.map((uid) => groupMemberModel.addMember(groupId, uid, 'MEMBER')));
 
   const memberCount = 1 + uniqueMembers.length;
@@ -206,6 +210,22 @@ const rejectMember = async (groupId, requesterId, targetUserId) => {
   });
 };
 
+// Auto-dissolve the group when fewer than 2 members remain.
+// Returns true if the group was dissolved.
+const dissolveIfTooFewMembers = async (groupId) => {
+  const remaining = await groupMemberModel.listMembers(groupId);
+  if (remaining.length < 2) {
+    await Promise.all(remaining.map((m) => groupMemberModel.removeMember(groupId, m.userId)));
+    await groupModel.deleteGroup(groupId);
+    safeEmit(() => {
+      const io = getIO();
+      io.to(`group:${groupId}`).emit('group_deleted', { groupId, reason: 'too_few_members' });
+    });
+    return true;
+  }
+  return false;
+};
+
 const removeMember = async (groupId, requesterId, targetUserId) => {
   const requester = await requireMember(groupId, requesterId);
   const target = await groupMemberModel.getMember(groupId, targetUserId);
@@ -220,6 +240,8 @@ const removeMember = async (groupId, requesterId, targetUserId) => {
   }
 
   await groupMemberModel.removeMember(groupId, targetUserId);
+
+  if (await dissolveIfTooFewMembers(groupId)) return;
 
   const group = await groupModel.getGroupById(groupId);
   if (group) {
@@ -256,6 +278,8 @@ const leaveGroup = async (groupId, userId) => {
   }
 
   await groupMemberModel.removeMember(groupId, userId);
+
+  if (await dissolveIfTooFewMembers(groupId)) return;
 
   const group = await groupModel.getGroupById(groupId);
   if (group) {
