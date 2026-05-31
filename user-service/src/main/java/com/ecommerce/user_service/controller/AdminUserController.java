@@ -9,6 +9,7 @@ import com.ecommerce.user_service.kafka.event.UserBannedEvent;
 import com.ecommerce.user_service.repository.AuditLogRepository;
 import com.ecommerce.user_service.repository.SellerApplicationRepository;
 import com.ecommerce.user_service.repository.UserRepository;
+import com.ecommerce.user_service.service.SellerEmailService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -38,6 +39,7 @@ public class AdminUserController {
     private final com.ecommerce.user_service.repository.UserWarningRepository userWarningRepository;
     private final RestTemplate restTemplate;
     private final KafkaTemplate<String, Object> kafkaTemplate;
+    private final SellerEmailService sellerEmailService;
 
     @Value("${services.auth-url}")
     private String authServiceUrl;
@@ -105,6 +107,10 @@ public class AdminUserController {
                 .oldValue("{\"role\":\"" + oldRole + "\"}")
                 .newValue("{\"role\":\"" + newRole.toUpperCase() + "\"}")
                 .build());
+
+        if ("SELLER".equals(newRole.toUpperCase()) && !"SELLER".equals(oldRole)) {
+            sellerEmailService.sendRoleChangedToSellerEmail(user.getEmail(), user.getName());
+        }
 
         log.info("[ADMIN] Changed role userId={} {} -> {} by adminId={}", userId, oldRole, newRole, adminId);
         return ResponseEntity.ok(toAdminResponse(user));

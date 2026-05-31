@@ -46,6 +46,22 @@ public class SellerEmailService {
         }
     }
 
+    public void sendRoleChangedToSellerEmail(String toEmail, String name) {
+        try {
+            SimpleMailMessage msg = new SimpleMailMessage();
+            msg.setTo(toEmail);
+            msg.setSubject("ZORA - Tài khoản của bạn đã được nâng cấp lên Seller");
+            msg.setText("Xin chào " + (name != null ? name : "") + ",\n\n"
+                    + "Tài khoản ZORA của bạn vừa được Admin nâng cấp lên vai trò Seller.\n\n"
+                    + "Bạn có thể đăng nhập lại và bắt đầu quản lý shop, đăng sản phẩm ngay bây giờ.\n\n"
+                    + "Trân trọng,\nZORA Team");
+            mailSender.send(msg);
+            log.info("[EMAIL] Sent role-changed-to-seller email to {}", toEmail);
+        } catch (Exception e) {
+            log.error("[EMAIL] Failed to send role-changed-to-seller email to {}: {}", toEmail, e.getMessage());
+        }
+    }
+
     public void sendBankOtpEmail(String toEmail, String otp) {
         try {
             SimpleMailMessage msg = new SimpleMailMessage();
