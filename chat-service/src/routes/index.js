@@ -38,12 +38,16 @@ router.post('/friends/accept', friendController.acceptFriendRequest);
 router.get('/friends', friendController.getFriends);
 
 // ─── Group routes ────────────────────────────────────────────────────────────
+router.get('/groups/:groupId/preview', groupController.previewGroupViaLink);
+router.post('/groups/join-via-link', groupController.joinViaLink);
 router.post('/groups', groupController.createGroup);
 router.get('/groups', groupController.listUserGroups);
 router.get('/groups/:groupId', groupController.getGroup);
 router.put('/groups/:groupId', groupController.updateGroupInfo);
 router.delete('/groups/:groupId', groupController.deleteGroup);
 router.post('/groups/:groupId/avatar', groupController.uploadGroupAvatar);
+router.get('/groups/:groupId/invite-link', groupController.getInviteLink);
+router.post('/groups/:groupId/reset-invite', groupController.resetInviteLink);
 
 // Members
 router.get('/groups/:groupId/members', groupMemberController.getMembers);
