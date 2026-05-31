@@ -51,6 +51,9 @@ const triggerFaqReply = async (req, res) => {
       return res.status(400).json({ success: false, error: 'faqId is required' });
     }
 
+    // Delay 500ms để đảm bảo tin nhắn câu hỏi của người mua đã được lưu hoàn tất trước
+    await new Promise((resolve) => setTimeout(resolve, 500));
+
     // Lấy thông tin conversation để biết sellerId
     let conversation = await conversationModel.getUserConversationRecord(userId, conversationId);
     if (!conversation) {
