@@ -78,7 +78,7 @@ public class RoleAuthorizationFilter implements GlobalFilter, Ordered {
             if (path.equals("/api/ads/campaigns/active")) {
                 return chain.filter(exchange);
             }
-            boolean adminOnly = path.matches("/api/ads/campaigns/[^/]+/(approve|reject)")
+            boolean adminOnly = path.matches("/api/ads/campaigns/[^/]+/(approve|reject|force-stop)")
                     || (path.equals("/api/ads/campaigns") && method.equals("GET"));
             if (adminOnly) {
                 if (!"ADMIN".equals(role)) {
