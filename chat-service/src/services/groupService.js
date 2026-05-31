@@ -1,6 +1,7 @@
 const groupModel = require('../models/groupModel');
 const groupMemberModel = require('../models/groupMemberModel');
 const { getIO } = require('../config/socket');
+const { v4: uuidv4 } = require('uuid');
 
 // ─── helpers ────────────────────────────────────────────────────────────────
 
@@ -300,6 +301,71 @@ const getMembers = async (groupId, requesterId) => {
   return members.filter(m => m.role !== 'PENDING');
 };
 
+const getInviteLink = async (groupId, requesterId) => {
+  await requireMember(groupId, requesterId);
+  const group = await groupModel.getGroupById(groupId);
+  if (!group) throw Object.assign(new Error('Nhóm không tồn tại'), { status: 404 });
+  
+  if (!group.inviteToken) {
+    const token = uuidv4();
+    await groupModel.updateGroup(groupId, { inviteToken: token });
+    return token;
+  }
+  return group.inviteToken;
+};
+
+const resetInviteLink = async (groupId, requesterId) => {
+  await requireOwnerOrDeputy(groupId, requesterId);
+  const token = uuidv4();
+  await groupModel.updateGroup(groupId, { inviteToken: token });
+  return token;
+};
+
+const joinViaLink = async (groupId, inviteToken, userId) => {
+  const group = await groupModel.getGroupById(groupId);
+  if (!group) throw Object.assign(new Error('Nhóm không tồn tại'), { status: 404 });
+  if (group.inviteToken !== inviteToken) throw Object.assign(new Error('Mã mời không hợp lệ hoặc đã hết hạn'), { status: 400 });
+
+  const existing = await groupMemberModel.getMember(groupId, userId);
+  if (existing) return { alreadyMember: true, groupId };
+
+  await groupMemberModel.addMember(groupId, userId, 'MEMBER');
+  
+  await groupModel.updateGroup(groupId, { memberCount: (group.memberCount || 0) + 1 });
+
+  safeEmit(() => {
+    const io = getIO();
+    io.to(`group:${groupId}`).emit('group_member_added', { groupId, userIds: [userId] });
+    io.to(`user:${userId}`).emit('group_created', {
+      groupId,
+      name: group.name,
+      avatarUrl: group.avatarUrl,
+    });
+  });
+
+  return { joined: true, groupId };
+};
+
+const previewGroupViaLink = async (groupId, inviteToken, userId) => {
+  const group = await groupModel.getGroupById(groupId);
+  if (!group) throw Object.assign(new Error('Nhóm không tồn tại'), { status: 404 });
+  if (group.inviteToken !== inviteToken) throw Object.assign(new Error('Mã mời không hợp lệ hoặc đã hết hạn'), { status: 400 });
+  
+  let isMember = false;
+  if (userId) {
+    const existing = await groupMemberModel.getMember(groupId, userId);
+    if (existing) isMember = true;
+  }
+
+  return {
+    groupId: group.groupId,
+    name: group.name,
+    avatarUrl: group.avatarUrl,
+    memberCount: group.memberCount,
+    isMember,
+  };
+};
+
 module.exports = {
   createGroup,
   getGroup,
@@ -312,9 +378,6 @@ module.exports = {
   changeRole,
   updateNickname,
   getMembers,
-  getPendingMembers,
-  approveMember,
-  rejectMember,
   // export helpers for use by other services
   requireMember,
   requireOwnerOrDeputy,

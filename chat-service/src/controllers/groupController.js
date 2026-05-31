@@ -67,6 +67,39 @@ const uploadGroupAvatar = [
   },
 ];
 
+const getInviteLink = async (req, res) => {
+  try {
+    const token = await groupService.getInviteLink(req.params.groupId, req.userId);
+    res.json({ success: true, data: { inviteToken: token } });
+  } catch (err) { handleErr(res, err); }
+};
+
+const resetInviteLink = async (req, res) => {
+  try {
+    const token = await groupService.resetInviteLink(req.params.groupId, req.userId);
+    res.json({ success: true, data: { inviteToken: token } });
+  } catch (err) { handleErr(res, err); }
+};
+
+const joinViaLink = async (req, res) => {
+  try {
+    const { groupId, inviteToken } = req.body;
+    if (!groupId || !inviteToken) return res.status(400).json({ success: false, error: 'Thiếu thông tin mã mời' });
+    const result = await groupService.joinViaLink(groupId, inviteToken, req.userId);
+    res.json({ success: true, data: result });
+  } catch (err) { handleErr(res, err); }
+};
+
+const previewGroupViaLink = async (req, res) => {
+  try {
+    const { groupId } = req.params;
+    const { token } = req.query;
+    if (!groupId || !token) return res.status(400).json({ success: false, error: 'Thiếu thông tin mã mời' });
+    const result = await groupService.previewGroupViaLink(groupId, token, req.userId);
+    res.json({ success: true, data: result });
+  } catch (err) { handleErr(res, err); }
+};
+
 module.exports = {
   createGroup,
   listUserGroups,
@@ -74,4 +107,8 @@ module.exports = {
   updateGroupInfo,
   deleteGroup,
   uploadGroupAvatar,
+  getInviteLink,
+  resetInviteLink,
+  joinViaLink,
+  previewGroupViaLink,
 };

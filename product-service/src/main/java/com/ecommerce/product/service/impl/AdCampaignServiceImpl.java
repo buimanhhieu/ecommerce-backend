@@ -125,6 +125,29 @@ public class AdCampaignServiceImpl implements AdCampaignService {
     }
 
     @Override
+    @Transactional
+    public AdCampaignResponse forceStop(String adminId, String campaignId, String reason) {
+        AdCampaign c = repository.findById(campaignId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Campaign không tồn tại"));
+        if (c.getStatus() != AdCampaignStatus.APPROVED) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Chỉ buộc dừng được campaign đang chạy");
+        }
+        c.setStatus(AdCampaignStatus.FORCE_STOPPED);
+        c.setRejectionReason(reason);
+        c.setReviewedAt(LocalDateTime.now());
+        c.setReviewedBy(adminId);
+        AdCampaign saved = repository.save(c);
+        eventProducer.sendDecided(AdCampaignDecidedEvent.builder()
+                .campaignId(saved.getId())
+                .sellerId(saved.getSellerId())
+                .title(saved.getTitle())
+                .status("FORCE_STOPPED")
+                .reason(reason)
+                .build());
+        return toResponse(saved);
+    }
+
+    @Override
     public List<AdCampaignResponse> getActive() {
         return repository.findActiveOn(LocalDate.now()).stream()
                 .map(this::toResponse).toList();

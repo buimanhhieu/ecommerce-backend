@@ -84,4 +84,12 @@ public class AdCampaignController {
             @Valid @RequestBody AdCampaignRejectRequest req) {
         return ResponseEntity.ok(service.reject(adminId, id, req.getReason()));
     }
+
+    @PatchMapping("/{id}/force-stop")
+    public ResponseEntity<AdCampaignResponse> forceStop(
+            @PathVariable("id") String id,
+            @RequestHeader("X-User-Id") String adminId,
+            @RequestBody AdCampaignRejectRequest req) {
+        return ResponseEntity.ok(service.forceStop(adminId, id, req.getReason()));
+    }
 }

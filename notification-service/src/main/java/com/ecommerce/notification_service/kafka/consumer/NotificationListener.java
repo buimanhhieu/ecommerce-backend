@@ -261,36 +261,54 @@ public class NotificationListener {
     @KafkaListener(topics = "ad_campaign_decided", groupId = "notification-group")
     public void onAdCampaignDecided(AdCampaignDecidedEvent event) {
         log.info("[KAFKA] AdCampaign {} → {}", event.getCampaignId(), event.getStatus());
-        boolean approved = "APPROVED".equals(event.getStatus());
 
-        String title = approved
-                ? "Chiến dịch quảng cáo đã được duyệt!"
-                : "Chiến dịch quảng cáo bị từ chối";
-        String msg = approved
-                ? "Banner \"" + event.getTitle() + "\" của bạn đã được duyệt và đang hiển thị trên trang chủ."
-                : "Banner \"" + event.getTitle() + "\" bị từ chối."
-                        + (event.getReason() != null ? " Lý do: " + event.getReason() : "");
+        String status = event.getStatus();
+        boolean approved = "APPROVED".equals(status);
+        boolean forceStopped = "FORCE_STOPPED".equals(status);
+
+        String title;
+        String msg;
+        NotificationType notifType;
+        String emailSubject;
+        String emailBody;
+
+        if (approved) {
+            title = "Chiến dịch quảng cáo đã được duyệt!";
+            msg = "Banner \"" + event.getTitle() + "\" của bạn đã được duyệt và đang hiển thị trên trang chủ.";
+            notifType = NotificationType.AD_CAMPAIGN_APPROVED;
+            emailSubject = "ZORA — Chiến dịch quảng cáo đã được duyệt";
+            emailBody = "Chiến dịch banner \"" + event.getTitle() + "\" của bạn đã được duyệt. "
+                    + "Banner sẽ hiển thị trên trang chủ ZORA trong khoảng thời gian đã đăng ký.";
+        } else if (forceStopped) {
+            title = "Chiến dịch quảng cáo bị buộc dừng";
+            msg = "Banner \"" + event.getTitle() + "\" đã bị Admin dừng ngay lập tức."
+                    + (event.getReason() != null ? " Lý do: " + event.getReason() : "");
+            notifType = NotificationType.AD_CAMPAIGN_REJECTED;
+            emailSubject = "ZORA — Chiến dịch quảng cáo bị buộc dừng";
+            emailBody = "Chiến dịch banner \"" + event.getTitle() + "\" của bạn đã bị Admin dừng ngay lập tức và không còn hiển thị trên trang chủ."
+                    + (event.getReason() != null ? "\nLý do: " + event.getReason() : "")
+                    + "\n\nNếu bạn có thắc mắc, vui lòng liên hệ bộ phận hỗ trợ của ZORA.";
+        } else {
+            title = "Chiến dịch quảng cáo bị từ chối";
+            msg = "Banner \"" + event.getTitle() + "\" bị từ chối."
+                    + (event.getReason() != null ? " Lý do: " + event.getReason() : "");
+            notifType = NotificationType.AD_CAMPAIGN_REJECTED;
+            emailSubject = "ZORA — Chiến dịch quảng cáo bị từ chối";
+            emailBody = "Chiến dịch banner \"" + event.getTitle() + "\" của bạn không được duyệt."
+                    + (event.getReason() != null ? "\nLý do: " + event.getReason() : "")
+                    + "\n\nBạn có thể chỉnh sửa nội dung và gửi lại chiến dịch khác.";
+        }
 
         notificationService.createAndSaveNotification(
                 NotificationRequest.builder()
                         .userId(event.getSellerId())
-                        .type(approved ? NotificationType.AD_CAMPAIGN_APPROVED : NotificationType.AD_CAMPAIGN_REJECTED)
+                        .type(notifType)
                         .title(title)
                         .message(msg)
                         .build()
         );
 
-        sendStatusEmail(event.getSellerId(), event.getCampaignId(),
-                approved
-                        ? "ZORA — Chiến dịch quảng cáo đã được duyệt"
-                        : "ZORA — Chiến dịch quảng cáo bị từ chối",
-                approved
-                        ? "Chiến dịch banner \"" + event.getTitle() + "\" của bạn đã được duyệt. "
-                                + "Banner sẽ hiển thị trên trang chủ ZORA trong khoảng thời gian đã đăng ký."
-                        : "Chiến dịch banner \"" + event.getTitle() + "\" của bạn không được duyệt."
-                                + (event.getReason() != null ? "\nLý do: " + event.getReason() : "")
-                                + "\n\nBạn có thể chỉnh sửa nội dung và gửi lại chiến dịch khác."
-        );
+        sendStatusEmail(event.getSellerId(), event.getCampaignId(), emailSubject, emailBody);
     }
 
     @KafkaListener(topics = "user_banned", groupId = "notification-group")
