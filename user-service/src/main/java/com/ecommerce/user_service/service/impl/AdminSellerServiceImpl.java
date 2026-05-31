@@ -66,6 +66,12 @@ public class AdminSellerServiceImpl implements AdminSellerService {
         // 1. Update auth-service: set role = SELLER
         updateRoleInAuthService(app.getUserId(), "SELLER");
 
+        // 1b. Update user-service users table so admin list shows correct role
+        userRepository.findByUserId(app.getUserId()).ifPresent(u -> {
+            u.setRole("SELLER");
+            userRepository.save(u);
+        });
+
         // 2. Create SellerProfile
         if (!sellerProfileRepository.existsById(app.getUserId())) {
             sellerProfileRepository.save(SellerProfile.builder()
