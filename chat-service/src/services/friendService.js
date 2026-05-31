@@ -213,8 +213,20 @@ const acceptFriendRequest = async (userId, conversationId, senderRole) => {
  * Get all accepted friends — any conversation (DIRECT or PRODUCT) with friendshipStatus = ACCEPTED.
  */
 const getFriends = async (userId) => {
-  const convs = await conversationModel.getConversationsByUser(userId);
-  return convs.filter((c) => c.friendshipStatus === 'ACCEPTED');
+  const [userConvs, sellerConvs] = await Promise.all([
+    conversationModel.getConversationsByUser(userId),
+    conversationModel.getConversationsBySeller(userId),
+  ]);
+
+  const seen = new Set();
+  const merged = [...userConvs, ...sellerConvs];
+  const uniqueConvs = merged.filter((c) => {
+    if (seen.has(c.conversationId)) return false;
+    seen.add(c.conversationId);
+    return true;
+  });
+
+  return uniqueConvs.filter((c) => c.friendshipStatus === 'ACCEPTED');
 };
 
 module.exports = {
