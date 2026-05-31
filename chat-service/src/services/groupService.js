@@ -107,16 +107,24 @@ const listUserGroups = async (userId) => {
 // ─── Member management ───────────────────────────────────────────────────────
 
 const addMembers = async (groupId, requesterId, userIds) => {
-  await requireOwnerOrDeputy(groupId, requesterId);
+  const requester = await requireMember(groupId, requesterId);
+  const isOwner = requester.role === 'OWNER';
 
   const unique = [...new Set(userIds)];
   const added = [];
+  const pending = [];
 
   for (const uid of unique) {
     const existing = await groupMemberModel.getMember(groupId, uid);
     if (existing) continue;
-    await groupMemberModel.addMember(groupId, uid, 'MEMBER');
-    added.push(uid);
+
+    if (isOwner) {
+      await groupMemberModel.addMember(groupId, uid, 'MEMBER');
+      added.push(uid);
+    } else {
+      await groupMemberModel.addMember(groupId, uid, 'PENDING');
+      pending.push(uid);
+    }
   }
 
   if (added.length > 0) {
@@ -139,7 +147,60 @@ const addMembers = async (groupId, requesterId, userIds) => {
     });
   }
 
-  return { added };
+  if (pending.length > 0) {
+    safeEmit(() => {
+      const io = getIO();
+      io.to(`group:${groupId}`).emit('group_member_pending', { groupId, userIds: pending });
+    });
+  }
+
+  return { added, pending };
+};
+
+const getPendingMembers = async (groupId, requesterId) => {
+  await requireOwner(groupId, requesterId);
+  const members = await groupMemberModel.listMembers(groupId);
+  return members.filter(m => m.role === 'PENDING');
+};
+
+const approveMember = async (groupId, requesterId, targetUserId) => {
+  await requireOwner(groupId, requesterId);
+  const member = await groupMemberModel.getMember(groupId, targetUserId);
+  if (!member || member.role !== 'PENDING') {
+    throw Object.assign(new Error('Yêu cầu phê duyệt không tồn tại'), { status: 404 });
+  }
+
+  await groupMemberModel.updateMemberRole(groupId, targetUserId, 'MEMBER');
+
+  const group = await groupModel.getGroupById(groupId);
+  if (group) {
+    await groupModel.updateGroup(groupId, { memberCount: (group.memberCount || 0) + 1 });
+  }
+
+  safeEmit(() => {
+    const io = getIO();
+    io.to(`group:${groupId}`).emit('group_member_added', { groupId, userIds: [targetUserId] });
+    io.to(`user:${targetUserId}`).emit('group_created', {
+      groupId,
+      name: group?.name,
+      avatarUrl: group?.avatarUrl,
+    });
+  });
+};
+
+const rejectMember = async (groupId, requesterId, targetUserId) => {
+  await requireOwner(groupId, requesterId);
+  const member = await groupMemberModel.getMember(groupId, targetUserId);
+  if (!member || member.role !== 'PENDING') {
+    throw Object.assign(new Error('Yêu cầu phê duyệt không tồn tại'), { status: 404 });
+  }
+
+  await groupMemberModel.removeMember(groupId, targetUserId);
+
+  safeEmit(() => {
+    const io = getIO();
+    io.to(`group:${groupId}`).emit('group_member_rejected', { groupId, userId: targetUserId });
+  });
 };
 
 const removeMember = async (groupId, requesterId, targetUserId) => {
@@ -236,7 +297,8 @@ const updateNickname = async (groupId, requesterId, targetUserId, nickname) => {
 
 const getMembers = async (groupId, requesterId) => {
   await requireMember(groupId, requesterId);
-  return groupMemberModel.listMembers(groupId);
+  const members = await groupMemberModel.listMembers(groupId);
+  return members.filter(m => m.role !== 'PENDING');
 };
 
 const getInviteLink = async (groupId, requesterId) => {
@@ -316,10 +378,6 @@ module.exports = {
   changeRole,
   updateNickname,
   getMembers,
-  getInviteLink,
-  resetInviteLink,
-  joinViaLink,
-  previewGroupViaLink,
   // export helpers for use by other services
   requireMember,
   requireOwnerOrDeputy,
