@@ -405,6 +405,9 @@ module.exports = {
   changeRole,
   updateNickname,
   getMembers,
+  getPendingMembers,
+  approveMember,
+  rejectMember,
   // export helpers for use by other services
   requireMember,
   requireOwnerOrDeputy,
