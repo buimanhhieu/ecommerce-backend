@@ -472,6 +472,9 @@ const registerChatHandlers = (io) => {
             } catch (saveErr) {
               console.error('[GCALL] failed to save call message:', saveErr.message);
             }
+
+            // Notify all group members (including non-participants) that the call has ended
+            io.to(`group:${meta.groupId}`).emit('group_call_ended', { groupId: meta.groupId, callId });
           }
         }
 
@@ -486,6 +489,24 @@ const registerChatHandlers = (io) => {
       } catch (err) {
         console.error('[GCALL] group_call_leave error:', err.message);
       }
+    });
+
+    // Query whether a group currently has an active call (for late joiners)
+    socket.on('group_query_active_call', ({ groupId }) => {
+      for (const [callId, meta] of activeGroupCalls.entries()) {
+        if (meta.groupId === groupId) {
+          socket.emit('group_active_call_status', {
+            groupId,
+            callId,
+            callType: meta.callType,
+            callerName: meta.callerName,
+            participantCount: meta.participants.size,
+            active: true,
+          });
+          return;
+        }
+      }
+      socket.emit('group_active_call_status', { groupId, active: false });
     });
 
     socket.on('group_call_reject', ({ groupId, callId }) => {
@@ -557,6 +578,8 @@ const registerChatHandlers = (io) => {
           } catch (saveErr) {
             console.error('[GCALL] failed to save call message on disconnect:', saveErr.message);
           }
+
+          io.to(`group:${meta.groupId}`).emit('group_call_ended', { groupId: meta.groupId, callId });
         }
       }
       console.log(`User disconnected: ${socket.userId}`);
