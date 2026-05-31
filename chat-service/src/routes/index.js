@@ -10,8 +10,14 @@ const groupMessageController = require('../controllers/groupMessageController');
 const pollController = require('../controllers/pollController');
 const reminderController = require('../controllers/reminderController');
 const reportController = require('../controllers/reportController');
+const faqController = require('../controllers/faqController');
 
 router.use(authMiddleware);
+
+// FAQ (Quick reply) routes
+router.get('/faqs/:sellerId', faqController.getSellerFaqs);
+router.put('/faqs', faqController.saveSellerFaqs);
+router.post('/conversations/:id/faq-reply', faqController.triggerFaqReply);
 
 router.post('/conversations', chatController.createConversation);
 router.get('/conversations', chatController.getConversations);
