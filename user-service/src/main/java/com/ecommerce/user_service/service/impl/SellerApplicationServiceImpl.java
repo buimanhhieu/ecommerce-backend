@@ -1,11 +1,13 @@
 package com.ecommerce.user_service.service.impl;
 
+import com.ecommerce.user_service.dto.OcrResult;
 import com.ecommerce.user_service.dto.SellerApplicationRequest;
 import com.ecommerce.user_service.dto.SellerApplicationResponse;
 import com.ecommerce.user_service.entity.SellerApplication;
 import com.ecommerce.user_service.exception.ResourceNotFoundException;
 import com.ecommerce.user_service.repository.KycBlacklistRepository;
 import com.ecommerce.user_service.repository.SellerApplicationRepository;
+import com.ecommerce.user_service.service.OcrService;
 import com.ecommerce.user_service.service.SellerApplicationService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -21,6 +23,7 @@ public class SellerApplicationServiceImpl implements SellerApplicationService {
 
     private final SellerApplicationRepository applicationRepository;
     private final KycBlacklistRepository blacklistRepository;
+    private final OcrService ocrService;
 
     @Override
     @Transactional
@@ -47,10 +50,23 @@ public class SellerApplicationServiceImpl implements SellerApplicationService {
         // So sánh sau khi chuẩn hoá: bỏ dấu, viết hoa, bỏ khoảng trắng thừa
         boolean bankNameMatch = normalize(req.getFullName()).equals(normalize(req.getBankHolder()));
 
-        // Tính ocrMatch server-side từ kết quả OCR do client gửi lại
+        // Gọi OCR server-side từ ảnh CCCD mặt trước — không tin giá trị client gửi lên
+        String serverOcrFullName = null;
+        String serverOcrIdNumber = null;
         Boolean ocrMatch = null;
-        if (req.getOcrFullName() != null && !req.getOcrFullName().isBlank()) {
-            ocrMatch = normalize(req.getFullName()).equals(normalize(req.getOcrFullName()));
+        if (req.getIdFrontUrl() != null && !req.getIdFrontUrl().isBlank()) {
+            OcrResult ocr = ocrService.extractCccdInfo(req.getIdFrontUrl());
+            if (ocr.isSuccess()) {
+                serverOcrFullName = ocr.getFullName();
+                serverOcrIdNumber = ocr.getIdNumber();
+                boolean nameMatch = normalize(req.getFullName()).equals(normalize(ocr.getFullName()));
+                boolean idMatch = normalize(req.getIdNumber()).equals(normalize(ocr.getIdNumber()));
+                ocrMatch = nameMatch && idMatch;
+                log.info("[OCR] nameMatch={} idMatch={} → ocrMatch={}", nameMatch, idMatch, ocrMatch);
+            } else {
+                ocrMatch = false;
+                log.warn("[OCR] OCR failed: {}", ocr.getErrorMessage());
+            }
         }
 
         SellerApplication existing = applicationRepository.findByUserId(userId).orElse(null);
@@ -87,8 +103,8 @@ public class SellerApplicationServiceImpl implements SellerApplicationService {
             existing.setBankBranch(req.getBankBranch());
             existing.setBankNameMatch(bankNameMatch);
             existing.setOcrMatch(ocrMatch);
-            existing.setOcrFullName(req.getOcrFullName());
-            existing.setOcrIdNumber(req.getOcrIdNumber());
+            existing.setOcrFullName(serverOcrFullName);
+            existing.setOcrIdNumber(serverOcrIdNumber);
             existing.setRejectionReason(null);
             existing.setResubmitCount(existing.getResubmitCount() + 1);
             application = applicationRepository.save(existing);
@@ -123,8 +139,8 @@ public class SellerApplicationServiceImpl implements SellerApplicationService {
                     .bankHolder(req.getBankHolder())
                     .bankBranch(req.getBankBranch())
                     .bankNameMatch(bankNameMatch)
-                    .ocrFullName(req.getOcrFullName())
-                    .ocrIdNumber(req.getOcrIdNumber())
+                    .ocrFullName(serverOcrFullName)
+                    .ocrIdNumber(serverOcrIdNumber)
                     .ocrMatch(ocrMatch)
                     .submittedIp(clientIp)
                     .build());
