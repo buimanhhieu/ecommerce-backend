@@ -21,5 +21,7 @@ public interface AdCampaignService {
 
     AdCampaignResponse reject(String adminId, String campaignId, String reason);
 
+    AdCampaignResponse forceStop(String adminId, String campaignId, String reason);
+
     List<AdCampaignResponse> getActive();
 }
