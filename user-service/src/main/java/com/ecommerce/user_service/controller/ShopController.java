@@ -3,6 +3,7 @@ package com.ecommerce.user_service.controller;
 import com.ecommerce.user_service.dto.FollowStatusResponse;
 import com.ecommerce.user_service.dto.ShopInfoResponse;
 import com.ecommerce.user_service.dto.UserResponse;
+import com.ecommerce.user_service.repository.SellerProfileRepository;
 import com.ecommerce.user_service.service.SellerFollowService;
 import com.ecommerce.user_service.service.UserService;
 import lombok.RequiredArgsConstructor;
@@ -19,6 +20,7 @@ public class ShopController {
 
     private final SellerFollowService followService;
     private final UserService userService;
+    private final SellerProfileRepository sellerProfileRepository;
 
     @GetMapping("/{sellerId}")
     public ResponseEntity<ShopInfoResponse> getShop(
@@ -26,9 +28,12 @@ public class ShopController {
             @RequestHeader(value = "X-User-Id", required = false) String userId) {
         UserResponse seller = userService.getProfileById(sellerId);
         FollowStatusResponse status = followService.getStatus(sellerId, userId);
+        String shopName = sellerProfileRepository.findById(sellerId)
+                .map(p -> p.getShopName() != null ? p.getShopName() : seller.getFullName())
+                .orElse(seller.getFullName());
         return ResponseEntity.ok(ShopInfoResponse.builder()
                 .sellerId(seller.getId())
-                .shopName(seller.getFullName())
+                .shopName(shopName)
                 .avatarUrl(seller.getAvatarUrl())
                 .email(seller.getEmail())
                 .joinedAt(seller.getCreatedAt())
