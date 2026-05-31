@@ -62,7 +62,14 @@ public class SellerApplicationServiceImpl implements SellerApplicationService {
             existing.setShopName(req.getShopName());
             existing.setShopDescription(req.getShopDescription());
             existing.setMainCategory(req.getMainCategory());
-            existing.setWarehouseAddress(req.getWarehouseAddress());
+            existing.setWarehouseAddress(buildWarehouseAddress(req));
+            existing.setWarehouseStreet(req.getWarehouseStreet());
+            existing.setWarehouseProvince(req.getWarehouseProvince());
+            existing.setWarehouseDistrict(req.getWarehouseDistrict());
+            existing.setWarehouseWard(req.getWarehouseWard());
+            existing.setWarehouseGhnProvinceId(req.getWarehouseGhnProvinceId());
+            existing.setWarehouseGhnDistrictId(req.getWarehouseGhnDistrictId());
+            existing.setWarehouseGhnWardCode(req.getWarehouseGhnWardCode());
             existing.setAccountType(req.getAccountType());
             existing.setFullName(req.getFullName());
             existing.setIdNumber(req.getIdNumber());
@@ -92,7 +99,14 @@ public class SellerApplicationServiceImpl implements SellerApplicationService {
                     .shopName(req.getShopName())
                     .shopDescription(req.getShopDescription())
                     .mainCategory(req.getMainCategory())
-                    .warehouseAddress(req.getWarehouseAddress())
+                    .warehouseAddress(buildWarehouseAddress(req))
+                    .warehouseStreet(req.getWarehouseStreet())
+                    .warehouseProvince(req.getWarehouseProvince())
+                    .warehouseDistrict(req.getWarehouseDistrict())
+                    .warehouseWard(req.getWarehouseWard())
+                    .warehouseGhnProvinceId(req.getWarehouseGhnProvinceId())
+                    .warehouseGhnDistrictId(req.getWarehouseGhnDistrictId())
+                    .warehouseGhnWardCode(req.getWarehouseGhnWardCode())
                     .accountType(req.getAccountType())
                     .fullName(req.getFullName())
                     .idNumber(req.getIdNumber())
@@ -129,6 +143,18 @@ public class SellerApplicationServiceImpl implements SellerApplicationService {
 
     // Chuẩn hoá tên: bỏ dấu tiếng Việt, viết hoa, bỏ khoảng trắng thừa
     // "Bùi Mạnh Hiếu" → "BUI MANH HIEU", "BUI MANH HIEU" → "BUI MANH HIEU"
+    private String buildWarehouseAddress(SellerApplicationRequest req) {
+        if (req.getWarehouseStreet() != null && req.getWarehouseProvince() != null) {
+            return String.join(", ",
+                    req.getWarehouseStreet(),
+                    req.getWarehouseWard() != null ? req.getWarehouseWard() : "",
+                    req.getWarehouseDistrict() != null ? req.getWarehouseDistrict() : "",
+                    req.getWarehouseProvince()
+            ).replaceAll(", ,", ",").replaceAll(",\\s*$", "");
+        }
+        return req.getWarehouseAddress();
+    }
+
     private String normalize(String s) {
         if (s == null) return "";
         String replaced = s.trim()
@@ -148,6 +174,13 @@ public class SellerApplicationServiceImpl implements SellerApplicationService {
                 .shopDescription(app.getShopDescription())
                 .mainCategory(app.getMainCategory())
                 .warehouseAddress(app.getWarehouseAddress())
+                .warehouseStreet(app.getWarehouseStreet())
+                .warehouseProvince(app.getWarehouseProvince())
+                .warehouseDistrict(app.getWarehouseDistrict())
+                .warehouseWard(app.getWarehouseWard())
+                .warehouseGhnProvinceId(app.getWarehouseGhnProvinceId())
+                .warehouseGhnDistrictId(app.getWarehouseGhnDistrictId())
+                .warehouseGhnWardCode(app.getWarehouseGhnWardCode())
                 .accountType(app.getAccountType())
                 .fullName(app.getFullName())
                 .idNumber(app.getIdNumber())

@@ -45,6 +45,27 @@ public class SellerApplication {
     @Column(name = "warehouse_address", columnDefinition = "TEXT")
     private String warehouseAddress;
 
+    @Column(name = "warehouse_street", length = 255)
+    private String warehouseStreet;
+
+    @Column(name = "warehouse_province", length = 100)
+    private String warehouseProvince;
+
+    @Column(name = "warehouse_district", length = 100)
+    private String warehouseDistrict;
+
+    @Column(name = "warehouse_ward", length = 100)
+    private String warehouseWard;
+
+    @Column(name = "warehouse_ghn_province_id")
+    private Integer warehouseGhnProvinceId;
+
+    @Column(name = "warehouse_ghn_district_id")
+    private Integer warehouseGhnDistrictId;
+
+    @Column(name = "warehouse_ghn_ward_code", length = 32)
+    private String warehouseGhnWardCode;
+
     // Account type
     @Column(name = "account_type", nullable = false, length = 20)
     @Builder.Default

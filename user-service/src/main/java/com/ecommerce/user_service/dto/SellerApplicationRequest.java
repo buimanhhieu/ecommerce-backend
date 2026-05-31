@@ -20,6 +20,14 @@ public class SellerApplicationRequest {
 
     private String warehouseAddress;
 
+    private String warehouseStreet;
+    private String warehouseProvince;
+    private String warehouseDistrict;
+    private String warehouseWard;
+    private Integer warehouseGhnProvinceId;
+    private Integer warehouseGhnDistrictId;
+    private String warehouseGhnWardCode;
+
     // Step 2 — KYC
     @NotBlank
     private String accountType; // INDIVIDUAL, HOUSEHOLD, COMPANY

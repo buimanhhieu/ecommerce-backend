@@ -77,6 +77,13 @@ public class AdminSellerServiceImpl implements AdminSellerService {
                     .bankName(app.getBankName())
                     .bankAccount(app.getBankAccount())
                     .bankHolder(app.getBankHolder())
+                    .warehouseStreet(app.getWarehouseStreet())
+                    .warehouseProvince(app.getWarehouseProvince())
+                    .warehouseDistrict(app.getWarehouseDistrict())
+                    .warehouseWard(app.getWarehouseWard())
+                    .warehouseGhnProvinceId(app.getWarehouseGhnProvinceId())
+                    .warehouseGhnDistrictId(app.getWarehouseGhnDistrictId())
+                    .warehouseGhnWardCode(app.getWarehouseGhnWardCode())
                     .build());
         }
 
@@ -189,6 +196,13 @@ public class AdminSellerServiceImpl implements AdminSellerService {
                 .shopDescription(app.getShopDescription())
                 .mainCategory(app.getMainCategory())
                 .warehouseAddress(app.getWarehouseAddress())
+                .warehouseStreet(app.getWarehouseStreet())
+                .warehouseProvince(app.getWarehouseProvince())
+                .warehouseDistrict(app.getWarehouseDistrict())
+                .warehouseWard(app.getWarehouseWard())
+                .warehouseGhnProvinceId(app.getWarehouseGhnProvinceId())
+                .warehouseGhnDistrictId(app.getWarehouseGhnDistrictId())
+                .warehouseGhnWardCode(app.getWarehouseGhnWardCode())
                 .accountType(app.getAccountType())
                 .fullName(app.getFullName())
                 .idNumber(app.getIdNumber())

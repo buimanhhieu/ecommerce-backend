@@ -16,6 +16,13 @@ public class SellerApplicationResponse {
     private String shopDescription;
     private String mainCategory;
     private String warehouseAddress;
+    private String warehouseStreet;
+    private String warehouseProvince;
+    private String warehouseDistrict;
+    private String warehouseWard;
+    private Integer warehouseGhnProvinceId;
+    private Integer warehouseGhnDistrictId;
+    private String warehouseGhnWardCode;
     private String accountType;
     private String fullName;
     private String idNumber;
