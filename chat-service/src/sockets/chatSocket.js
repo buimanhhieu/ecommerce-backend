@@ -21,6 +21,13 @@ const registerChatHandlers = (io) => {
     // Join personal notification room so user receives notifications from any conversation
     socket.join(`user:${socket.userId}`);
 
+    // Auto-join all group rooms so new_group_message reaches user on any page
+    groupModel.listGroupsByUser(socket.userId)
+      .then((groups) => {
+        groups.forEach((g) => socket.join(`group:${g.groupId}`));
+      })
+      .catch(() => {}); // non-fatal
+
     const currentConnectionCount = onlineUserCounts.get(socket.userId) || 0;
     onlineUserCounts.set(socket.userId, currentConnectionCount + 1);
     if (currentConnectionCount === 0) {

@@ -134,16 +134,19 @@ const addMembers = async (groupId, requesterId, userIds) => {
       await groupModel.updateGroup(groupId, { memberCount: (group.memberCount || 0) + added.length });
     }
 
-    safeEmit(() => {
+    safeEmit(async () => {
       const io = getIO();
       io.to(`group:${groupId}`).emit('group_member_added', { groupId, userIds: added });
-      added.forEach((uid) => {
+      for (const uid of added) {
         io.to(`user:${uid}`).emit('group_created', {
           groupId,
           name: group?.name,
           avatarUrl: group?.avatarUrl,
         });
-      });
+        // Make already-connected sockets of the new member join the group room
+        const sockets = await io.in(`user:${uid}`).fetchSockets();
+        sockets.forEach((s) => s.join(`group:${groupId}`));
+      }
     });
   }
 
