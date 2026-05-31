@@ -52,6 +52,9 @@ router.delete('/groups/:groupId/members/:userId', groupMemberController.removeMe
 router.put('/groups/:groupId/members/:userId/role', groupMemberController.changeRole);
 router.put('/groups/:groupId/members/:userId/nickname', groupMemberController.updateNickname);
 router.post('/groups/:groupId/leave', groupMemberController.leaveGroup);
+router.get('/groups/:groupId/pending-members', groupMemberController.getPendingMembers);
+router.post('/groups/:groupId/members/:userId/approve', groupMemberController.approveMember);
+router.post('/groups/:groupId/members/:userId/reject', groupMemberController.rejectMember);
 
 // Messages, pins, reactions, mute
 router.get('/groups/:groupId/messages', groupMessageController.getGroupMessages);

@@ -55,6 +55,27 @@ const leaveGroup = async (req, res) => {
   } catch (err) { handleErr(res, err); }
 };
 
+const getPendingMembers = async (req, res) => {
+  try {
+    const members = await groupService.getPendingMembers(req.params.groupId, req.userId);
+    res.json({ success: true, data: members });
+  } catch (err) { handleErr(res, err); }
+};
+
+const approveMember = async (req, res) => {
+  try {
+    await groupService.approveMember(req.params.groupId, req.userId, req.params.userId);
+    res.json({ success: true });
+  } catch (err) { handleErr(res, err); }
+};
+
+const rejectMember = async (req, res) => {
+  try {
+    await groupService.rejectMember(req.params.groupId, req.userId, req.params.userId);
+    res.json({ success: true });
+  } catch (err) { handleErr(res, err); }
+};
+
 module.exports = {
   getMembers,
   addMembers,
@@ -62,4 +83,7 @@ module.exports = {
   changeRole,
   updateNickname,
   leaveGroup,
+  getPendingMembers,
+  approveMember,
+  rejectMember,
 };
