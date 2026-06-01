@@ -48,4 +48,38 @@ public class ProductServiceClient {
             return Map.of("error", "Không tìm thấy sản phẩm");
         }
     }
+
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> updateProduct(String productId, Map<String, Object> updates, String sellerId) {
+        try {
+            HttpHeaders headers = new HttpHeaders();
+            headers.set("X-User-Id", sellerId);
+            headers.setContentType(MediaType.APPLICATION_JSON);
+            ResponseEntity<Map> response = restTemplate.exchange(
+                    productUrl + "/products/" + productId,
+                    HttpMethod.PUT,
+                    new HttpEntity<>(updates, headers),
+                    Map.class);
+            return response.getBody() != null ? response.getBody() : Map.of("success", true);
+        } catch (Exception e) {
+            log.warn("[AI_CHAT] product update failed: {}", e.getMessage());
+            return Map.of("error", "Không thể cập nhật sản phẩm: " + e.getMessage());
+        }
+    }
+
+    public Map<String, Object> disableProduct(String productId, String sellerId) {
+        try {
+            HttpHeaders headers = new HttpHeaders();
+            headers.set("X-User-Id", sellerId);
+            ResponseEntity<String> response = restTemplate.exchange(
+                    productUrl + "/products/" + productId,
+                    HttpMethod.DELETE,
+                    new HttpEntity<>(null, headers),
+                    String.class);
+            return Map.of("success", true, "message", response.getBody() != null ? response.getBody() : "Đã tạm ngưng bán sản phẩm");
+        } catch (Exception e) {
+            log.warn("[AI_CHAT] product disable failed: {}", e.getMessage());
+            return Map.of("error", "Không thể ngưng bán sản phẩm: " + e.getMessage());
+        }
+    }
 }

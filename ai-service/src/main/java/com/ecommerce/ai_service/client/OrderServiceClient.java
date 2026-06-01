@@ -43,6 +43,23 @@ public class OrderServiceClient {
         return get("/orders/seller/top-products?limit=5", sellerId);
     }
 
+    public Map<String, Object> updateOrderStatus(String orderId, String status, String sellerId) {
+        try {
+            HttpHeaders headers = new HttpHeaders();
+            headers.set("X-User-Id", sellerId);
+            // using exchange instead of patchForObject because patchForObject sometimes isn't supported by default factory
+            ResponseEntity<Map> response = restTemplate.exchange(
+                    orderUrl + "/orders/" + orderId + "/status?status=" + status,
+                    HttpMethod.PATCH,
+                    new HttpEntity<>(null, headers),
+                    Map.class);
+            return response.getBody() != null ? response.getBody() : Map.of("success", true);
+        } catch (Exception e) {
+            log.warn("[AI_CHAT] order status update failed: {}", e.getMessage());
+            return Map.of("error", "Không thể cập nhật trạng thái đơn hàng: " + e.getMessage());
+        }
+    }
+
     @SuppressWarnings("unchecked")
     private Map<String, Object> get(String path, String userId) {
         try {
