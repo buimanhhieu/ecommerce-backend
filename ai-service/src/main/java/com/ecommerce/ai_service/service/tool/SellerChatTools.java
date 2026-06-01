@@ -46,6 +46,42 @@ public class SellerChatTools {
         return productClient.searchProducts(keyword, null, null, null);
     }
 
+    @Tool(description = "Cập nhật trạng thái đơn hàng (ví dụ: chuyển sang đang giao).")
+    public Map<String, Object> updateOrderStatus(
+            @ToolParam(description = "Mã đơn hàng", required = true) String orderId,
+            @ToolParam(description = "Trạng thái mới (CONFIRMED, SHIPPING, DELIVERED, CANCELLED)", required = true) String status,
+            ToolContext ctx) {
+        return orderClient.updateOrderStatus(orderId, status, userId(ctx));
+    }
+
+    @Tool(description = "Cập nhật giá bán của một sản phẩm.")
+    public Map<String, Object> updateProductPrice(
+            @ToolParam(description = "Mã sản phẩm", required = true) String productId,
+            @ToolParam(description = "Giá mới", required = true) Double price,
+            ToolContext ctx) {
+        return productClient.updateProduct(productId, Map.of("price", price), userId(ctx));
+    }
+
+    @Tool(description = "Cập nhật số lượng tồn kho của một sản phẩm.")
+    public Map<String, Object> updateProductStock(
+            @ToolParam(description = "Mã sản phẩm", required = true) String productId,
+            @ToolParam(description = "Số lượng tồn kho mới", required = true) Integer stock,
+            ToolContext ctx) {
+        return productClient.updateProduct(productId, Map.of("stock", stock), userId(ctx));
+    }
+
+    @Tool(description = "Đổi trạng thái của một sản phẩm (tạm ngưng bán hoặc mở bán lại).")
+    public Map<String, Object> toggleProductStatus(
+            @ToolParam(description = "Mã sản phẩm", required = true) String productId,
+            @ToolParam(description = "Trạng thái mới: 'DISABLED' (Ngưng bán) hoặc 'ACTIVE' (Đang bán)", required = true) String status,
+            ToolContext ctx) {
+        if ("DISABLED".equalsIgnoreCase(status)) {
+            return productClient.disableProduct(productId, userId(ctx));
+        } else {
+            return productClient.updateProduct(productId, Map.of("status", "ACTIVE"), userId(ctx));
+        }
+    }
+
     private String userId(ToolContext ctx) {
         return ctx.getContext().get("userId").toString();
     }
