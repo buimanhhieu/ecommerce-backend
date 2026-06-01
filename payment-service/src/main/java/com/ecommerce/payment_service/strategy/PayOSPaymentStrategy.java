@@ -4,6 +4,7 @@ import com.ecommerce.payment_service.dto.PaymentRequest;
 import com.ecommerce.payment_service.dto.PaymentResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import vn.payos.PayOS;
 import vn.payos.model.v2.paymentRequests.CreatePaymentLinkRequest;
@@ -16,6 +17,9 @@ import vn.payos.model.v2.paymentRequests.PaymentLinkItem;
 public class PayOSPaymentStrategy implements PaymentStrategy {
 
     private final PayOS payOS;
+
+    @Value("${services.frontend-url:http://localhost:5173}")
+    private String frontendUrl;
 
     @Override
     public PaymentResponse createPayment(PaymentRequest request) throws Exception {
@@ -35,8 +39,8 @@ public class PayOSPaymentStrategy implements PaymentStrategy {
                 .description("Thanh toan " + orderCode)
                 .amount(request.getAmount().longValue())
                 .item(item)
-                .returnUrl("http://localhost:5173/payment-result?status=success&orderId=" + request.getOrderId() + "&method=payos")
-                .cancelUrl("http://localhost:5173/payment-result?status=cancel&orderId=" + request.getOrderId() + "&method=payos")
+                .returnUrl(frontendUrl + "/payment-result?status=success&orderId=" + request.getOrderId() + "&method=payos")
+                .cancelUrl(frontendUrl + "/payment-result?status=cancel&orderId=" + request.getOrderId() + "&method=payos")
                 .build();
 
         // 4. Gọi API PayOS để sinh link QR
