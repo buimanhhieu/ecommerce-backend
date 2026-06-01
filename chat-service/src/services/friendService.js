@@ -211,15 +211,24 @@ const getFriends = async (userId) => {
     conversationModel.getAllSellerConversationsAnyState(userId),
   ]);
 
-  const seen = new Set();
-  const merged = [...userConvs, ...sellerConvs];
-  const uniqueConvs = merged.filter((c) => {
-    if (seen.has(c.conversationId)) return false;
-    seen.add(c.conversationId);
-    return true;
-  });
+  const accepted = [...userConvs, ...sellerConvs].filter((c) => c.friendshipStatus === 'ACCEPTED');
 
-  return uniqueConvs.filter((c) => c.friendshipStatus === 'ACCEPTED');
+  // Dedupe by the OTHER user's id, not by conversationId — one user may have
+  // both a PRODUCT and a DIRECT conv with the same friend; we only want one
+  // entry per actual friend. Prefer DIRECT (the friend-chat thread).
+  const byOtherUser = new Map();
+  for (const conv of accepted) {
+    const otherId = conv.userId === userId ? conv.sellerId : conv.userId;
+    if (!otherId) continue;
+    const existing = byOtherUser.get(otherId);
+    if (!existing) {
+      byOtherUser.set(otherId, conv);
+    } else if (conv.conversationType === 'DIRECT' && existing.conversationType !== 'DIRECT') {
+      byOtherUser.set(otherId, conv);
+    }
+  }
+
+  return Array.from(byOtherUser.values());
 };
 
 module.exports = {
