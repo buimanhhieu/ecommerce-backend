@@ -17,7 +17,7 @@ public interface ProductService {
     ProductResponse createProduct(ProductCreateRequest request, String sellerId);
 
     //Upload list ảnh của sản phẩm
-    List<String> uploadProductImages(String productId, List<MultipartFile> files, String sellerId);
+    List<String> uploadProductImages(String productId, List<MultipartFile> files, String sellerId, boolean replace);
 
     //Lấy thông tin chi tiết 1 sản phẩm
     ProductResponse getProductById(String productId);

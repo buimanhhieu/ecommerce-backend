@@ -63,13 +63,14 @@ public class ProductController {
     public ResponseEntity<List<String>> uploadImages(
             @PathVariable("id") String productId,
             @RequestParam("files") List<MultipartFile> files,
+            @RequestParam(value = "replace", defaultValue = "false") boolean replace,
             @RequestHeader(value = "X-User-Id", required = false) String sellerId) {
 
         if (sellerId == null || sellerId.isEmpty()) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         }
 
-        List<String> imageUrls = productService.uploadProductImages(productId, files, sellerId);
+        List<String> imageUrls = productService.uploadProductImages(productId, files, sellerId, replace);
         return ResponseEntity.ok(imageUrls);
     }
 
