@@ -287,23 +287,89 @@ const findExistingDirectConversation = async (user1Id, user2Id) => {
  */
 const updateDirectLastMessage = async (conversationId, senderId, recipientId, message) => {
   const now = Date.now();
-  const preview = typeof message.content === "string" ? message.content.substring(0, 100) : "";
+  // Friend request/accept messages have JSON content like {fromUserId,toUserId}
+  // — store a human-readable preview instead of the raw JSON so it doesn't leak
+  // into the sidebar.
+  let preview;
+  if (message.type === "FRIEND_REQUEST") {
+    preview = "[Lời mời kết bạn]";
+  } else if (message.type === "FRIEND_ACCEPT") {
+    preview = "[Đã chấp nhận kết bạn]";
+  } else {
+    preview = typeof message.content === "string" ? message.content.substring(0, 100) : "";
+  }
   await Promise.all([
     docClient.send(new UpdateCommand({
       TableName: TABLE,
       Key: { PK: `USER#${senderId}`, SK: `CONV#${conversationId}` },
-      UpdateExpression: "SET lastMessage = :msg, lastMessageAt = :ts, #ttl = :ttl",
+      // Also REMOVE deletedBy so the conv reappears in the sender's list after
+      // they previously soft-deleted it (re-engagement = un-delete).
+      UpdateExpression: "SET lastMessage = :msg, lastMessageAt = :ts, #ttl = :ttl REMOVE deletedBy",
       ExpressionAttributeNames: { "#ttl": "ttl" },
       ExpressionAttributeValues: { ":msg": preview, ":ts": now, ":ttl": getTTL() },
     })),
     docClient.send(new UpdateCommand({
       TableName: TABLE,
       Key: { PK: `USER#${recipientId}`, SK: `CONV#${conversationId}` },
-      UpdateExpression: "SET lastMessage = :msg, lastMessageAt = :ts, #ttl = :ttl, unreadUser = if_not_exists(unreadUser, :zero) + :one",
+      // Same for recipient: an incoming message brings the conv back to their list.
+      UpdateExpression: "SET lastMessage = :msg, lastMessageAt = :ts, #ttl = :ttl, unreadUser = if_not_exists(unreadUser, :zero) + :one REMOVE deletedBy",
       ExpressionAttributeNames: { "#ttl": "ttl" },
       ExpressionAttributeValues: { ":msg": preview, ":ts": now, ":ttl": getTTL(), ":one": 1, ":zero": 0 },
     })),
   ]);
+};
+
+/**
+ * Like getConversationsByUser/BySeller but DOES include soft-deleted records.
+ * Used by friend list so friendships stay visible after a conv soft-delete.
+ */
+const getAllUserConversationsAnyState = async (userId) => {
+  const result = await docClient.send(
+    new QueryCommand({
+      TableName: TABLE,
+      KeyConditionExpression: "PK = :pk AND begins_with(SK, :skPrefix)",
+      ExpressionAttributeValues: {
+        ":pk": `USER#${userId}`,
+        ":skPrefix": "CONV#",
+      },
+      ScanIndexForward: false,
+    }),
+  );
+  return result.Items || [];
+};
+
+const getAllSellerConversationsAnyState = async (sellerId) => {
+  const result = await docClient.send(
+    new QueryCommand({
+      TableName: TABLE,
+      IndexName: "GSI1",
+      KeyConditionExpression: "GSI1PK = :pk AND begins_with(GSI1SK, :skPrefix)",
+      ExpressionAttributeValues: {
+        ":pk": `SELLER#${sellerId}`,
+        ":skPrefix": "CONV#",
+      },
+      ScanIndexForward: false,
+    }),
+  );
+  return result.Items || [];
+};
+
+/** Find DIRECT conv between two users, ignoring soft-delete state. */
+const findDirectConversationAnyState = async (user1Id, user2Id) => {
+  const result = await docClient.send(
+    new QueryCommand({
+      TableName: TABLE,
+      KeyConditionExpression: "PK = :pk AND begins_with(SK, :skPrefix)",
+      FilterExpression: "sellerId = :sellerId AND conversationType = :type",
+      ExpressionAttributeValues: {
+        ":pk": `USER#${user1Id}`,
+        ":skPrefix": "CONV#",
+        ":sellerId": user2Id,
+        ":type": "DIRECT",
+      },
+    }),
+  );
+  return result.Items && result.Items.length > 0 ? result.Items[0] : null;
 };
 
 /** Reset unread count on a specific user's own DIRECT conversation record. */
@@ -364,7 +430,11 @@ module.exports = {
   getUserConversationRecord,
   createDirectConversation,
   findExistingDirectConversation,
+  findDirectConversationAnyState,
   updateDirectLastMessage,
   resetDirectUnread,
   updateFriendshipStatus,
+  // Helpers that include soft-deleted records (used by friend list)
+  getAllUserConversationsAnyState,
+  getAllSellerConversationsAnyState,
 };

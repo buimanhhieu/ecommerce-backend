@@ -482,6 +482,14 @@ const registerChatHandlers = (io) => {
 
             // Notify all group members (including non-participants) that the call has ended
             io.to(`group:${meta.groupId}`).emit('group_call_ended', { groupId: meta.groupId, callId });
+
+            // Also notify via personal rooms so users who haven't opened the group can dismiss the ringing
+            const members = await groupMemberModel.listMembers(meta.groupId).catch(() => []);
+            members
+              .filter((member) => member.userId && member.userId !== socket.userId)
+              .forEach((member) => {
+                io.to(`user:${member.userId}`).emit('group_call_ended', { groupId: meta.groupId, callId });
+              });
           }
         }
 
@@ -587,6 +595,14 @@ const registerChatHandlers = (io) => {
           }
 
           io.to(`group:${meta.groupId}`).emit('group_call_ended', { groupId: meta.groupId, callId });
+
+          // Also notify via personal rooms so users who haven't opened the group can dismiss the ringing
+          const members = await groupMemberModel.listMembers(meta.groupId).catch(() => []);
+          members
+            .filter((member) => member.userId && member.userId !== socket.userId)
+            .forEach((member) => {
+              io.to(`user:${member.userId}`).emit('group_call_ended', { groupId: meta.groupId, callId });
+            });
         }
       }
       console.log(`User disconnected: ${socket.userId}`);

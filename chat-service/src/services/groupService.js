@@ -111,24 +111,17 @@ const listUserGroups = async (userId) => {
 // ─── Member management ───────────────────────────────────────────────────────
 
 const addMembers = async (groupId, requesterId, userIds) => {
-  const requester = await requireMember(groupId, requesterId);
-  const isOwner = requester.role === 'OWNER';
+  await requireMember(groupId, requesterId);
 
   const unique = [...new Set(userIds)];
   const added = [];
-  const pending = [];
 
   for (const uid of unique) {
     const existing = await groupMemberModel.getMember(groupId, uid);
     if (existing) continue;
-
-    if (isOwner) {
-      await groupMemberModel.addMember(groupId, uid, 'MEMBER');
-      added.push(uid);
-    } else {
-      await groupMemberModel.addMember(groupId, uid, 'PENDING');
-      pending.push(uid);
-    }
+    // All members can add directly — no OWNER approval flow
+    await groupMemberModel.addMember(groupId, uid, 'MEMBER');
+    added.push(uid);
   }
 
   if (added.length > 0) {
@@ -138,6 +131,9 @@ const addMembers = async (groupId, requesterId, userIds) => {
       await groupModel.updateGroup(groupId, { memberCount: (group.memberCount || 0) + added.length });
     }
 
+    // Emit a SYSTEM chat message for each added user so it appears in the
+    // group conversation (Zalo-style "X được Y thêm vào nhóm").
+    const groupMessageService = require('./groupMessageService');
     safeEmit(async () => {
       const io = getIO();
       io.to(`group:${groupId}`).emit('group_member_added', { groupId, userIds: added });
@@ -150,16 +146,23 @@ const addMembers = async (groupId, requesterId, userIds) => {
         // Make already-connected sockets of the new member join the group room
         const sockets = await io.in(`user:${uid}`).fetchSockets();
         sockets.forEach((s) => s.join(`group:${groupId}`));
+
+        // SYSTEM message in chat
+        try {
+          const sysMessage = await groupMessageService.sendSystemGroupMessage({
+            groupId,
+            senderId: requesterId,
+            type: 'SYSTEM',
+            content: JSON.stringify({ action: 'MEMBER_ADDED', userId: uid, actorId: requesterId }),
+          });
+          io.to(`group:${groupId}`).emit('new_group_message', { groupId, message: sysMessage });
+        } catch (_) { /* non-fatal */ }
       }
     });
   }
 
-  if (pending.length > 0) {
-    safeEmit(() => {
-      const io = getIO();
-      io.to(`group:${groupId}`).emit('group_member_pending', { groupId, userIds: pending });
-    });
-  }
+  // Always return only `added` — no more pending list since approval is removed
+  const pending = [];
 
   return { added, pending };
 };
@@ -248,9 +251,19 @@ const removeMember = async (groupId, requesterId, targetUserId) => {
     await groupModel.updateGroup(groupId, { memberCount: Math.max(0, (group.memberCount || 1) - 1) });
   }
 
-  safeEmit(() => {
+  const groupMessageService = require('./groupMessageService');
+  safeEmit(async () => {
     const io = getIO();
     io.to(`group:${groupId}`).emit('group_member_removed', { groupId, userId: targetUserId });
+    try {
+      const sysMessage = await groupMessageService.sendSystemGroupMessage({
+        groupId,
+        senderId: requesterId,
+        type: 'SYSTEM',
+        content: JSON.stringify({ action: 'MEMBER_REMOVED', userId: targetUserId, actorId: requesterId }),
+      });
+      io.to(`group:${groupId}`).emit('new_group_message', { groupId, message: sysMessage });
+    } catch (_) { /* non-fatal */ }
   });
 };
 
@@ -286,9 +299,19 @@ const leaveGroup = async (groupId, userId) => {
     await groupModel.updateGroup(groupId, { memberCount: Math.max(0, (group.memberCount || 1) - 1) });
   }
 
-  safeEmit(() => {
+  const groupMessageService = require('./groupMessageService');
+  safeEmit(async () => {
     const io = getIO();
     io.to(`group:${groupId}`).emit('group_member_removed', { groupId, userId });
+    try {
+      const sysMessage = await groupMessageService.sendSystemGroupMessage({
+        groupId,
+        senderId: userId,
+        type: 'SYSTEM',
+        content: JSON.stringify({ action: 'MEMBER_LEFT', userId }),
+      });
+      io.to(`group:${groupId}`).emit('new_group_message', { groupId, message: sysMessage });
+    } catch (_) { /* non-fatal */ }
   });
 };
 

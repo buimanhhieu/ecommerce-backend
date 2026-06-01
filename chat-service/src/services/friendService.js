@@ -74,28 +74,20 @@ const searchUserByEmail = async (email) => {
   }
 };
 
-const hasDeleted = (record, userId) =>
-  !!(record && (record.deletedBy || []).includes(userId));
-
 /**
  * Get or create a conversation between two users.
- * If either participant has deleted their copy of an existing conversation,
- * a fresh DIRECT conversation is created instead of reusing the deleted one.
+ * Always reuses an existing DIRECT conversation even if one side has soft-deleted
+ * their copy — deletion is per-user history clearing and must not destroy the
+ * friendship link (or duplicate the conv with a fresh friendshipStatus=NONE).
  */
 const getOrCreateDirectConversation = async (user1Id, user2Id) => {
-  // 1. Existing DIRECT from user1's view (already excludes convs user1 deleted)
-  let conv = await conversationModel.findExistingDirectConversation(user1Id, user2Id);
-  if (conv) {
-    const peer = await conversationModel.getUserConversationRecord(user2Id, conv.conversationId);
-    if (!hasDeleted(peer, user2Id)) return conv;
-  }
+  // 1. Existing DIRECT from user1's view (any state, including soft-deleted)
+  let conv = await conversationModel.findDirectConversationAnyState(user1Id, user2Id);
+  if (conv) return conv;
 
-  // 2. Existing DIRECT from user2's view — only reuse if user1 hasn't deleted their copy
-  conv = await conversationModel.findExistingDirectConversation(user2Id, user1Id);
-  if (conv) {
-    const self = await conversationModel.getUserConversationRecord(user1Id, conv.conversationId);
-    if (!hasDeleted(self, user1Id)) return conv;
-  }
+  // 2. Existing DIRECT from user2's view
+  conv = await conversationModel.findDirectConversationAnyState(user2Id, user1Id);
+  if (conv) return conv;
 
   // 3. Reuse existing PRODUCT conversation (buyer→seller direction)
   const user1Convs = await conversationModel.getConversationsByUser(user1Id);
@@ -213,20 +205,30 @@ const acceptFriendRequest = async (userId, conversationId, senderRole) => {
  * Get all accepted friends — any conversation (DIRECT or PRODUCT) with friendshipStatus = ACCEPTED.
  */
 const getFriends = async (userId) => {
+  // Include soft-deleted records so friends stay visible after a conv delete.
   const [userConvs, sellerConvs] = await Promise.all([
-    conversationModel.getConversationsByUser(userId),
-    conversationModel.getConversationsBySeller(userId),
+    conversationModel.getAllUserConversationsAnyState(userId),
+    conversationModel.getAllSellerConversationsAnyState(userId),
   ]);
 
-  const seen = new Set();
-  const merged = [...userConvs, ...sellerConvs];
-  const uniqueConvs = merged.filter((c) => {
-    if (seen.has(c.conversationId)) return false;
-    seen.add(c.conversationId);
-    return true;
-  });
+  const accepted = [...userConvs, ...sellerConvs].filter((c) => c.friendshipStatus === 'ACCEPTED');
 
-  return uniqueConvs.filter((c) => c.friendshipStatus === 'ACCEPTED');
+  // Dedupe by the OTHER user's id, not by conversationId — one user may have
+  // both a PRODUCT and a DIRECT conv with the same friend; we only want one
+  // entry per actual friend. Prefer DIRECT (the friend-chat thread).
+  const byOtherUser = new Map();
+  for (const conv of accepted) {
+    const otherId = conv.userId === userId ? conv.sellerId : conv.userId;
+    if (!otherId) continue;
+    const existing = byOtherUser.get(otherId);
+    if (!existing) {
+      byOtherUser.set(otherId, conv);
+    } else if (conv.conversationType === 'DIRECT' && existing.conversationType !== 'DIRECT') {
+      byOtherUser.set(otherId, conv);
+    }
+  }
+
+  return Array.from(byOtherUser.values());
 };
 
 module.exports = {

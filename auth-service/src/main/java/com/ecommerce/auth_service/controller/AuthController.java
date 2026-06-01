@@ -87,9 +87,13 @@ public class AuthController {
 
     /** Internal service-to-service endpoint: look up a user's email by ID. */
     @GetMapping("/internal/user-by-id/{id}")
-    public ResponseEntity<java.util.Map<String, String>> getUserById(@PathVariable String id) {
+    public ResponseEntity<java.util.Map<String, Object>> getUserById(@PathVariable String id) {
         return userRepository.findById(id)
-                .map(u -> ResponseEntity.ok(java.util.Map.of("id", u.getId(), "email", u.getEmail())))
+                .map(u -> ResponseEntity.ok(java.util.Map.<String, Object>of(
+                        "id", u.getId(),
+                        "email", u.getEmail(),
+                        "emailVerified", u.isEmailVerified()
+                )))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
     }
 

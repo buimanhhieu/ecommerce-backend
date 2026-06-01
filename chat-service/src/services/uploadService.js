@@ -5,7 +5,11 @@ const { v4: uuidv4 } = require("uuid");
 const uploadFile = async (file, conversationId) => {
   const timestamp = Date.now();
   const uuid = uuidv4();
-  const filename = file.originalname.replace(/\s+/g, "_");
+  // Multer decodes the multipart filename header as latin1 by default (HTTP
+  // header convention), so UTF-8 bytes for Vietnamese names arrive as
+  // mojibake. Re-interpret the bytes as UTF-8 to recover the real filename.
+  const originalNameUtf8 = Buffer.from(file.originalname, "latin1").toString("utf8");
+  const filename = originalNameUtf8.replace(/\s+/g, "_");
   const key = `chat-media/${conversationId}/${timestamp}_${uuid}_${filename}`;
 
   await s3Client.send(

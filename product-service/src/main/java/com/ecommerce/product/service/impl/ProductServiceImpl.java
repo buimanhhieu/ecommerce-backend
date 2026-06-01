@@ -127,7 +127,7 @@ public class ProductServiceImpl implements ProductService {
             @CacheEvict(value = "product", key = "#productId"),
             @CacheEvict(value = "products", allEntries = true)
     })
-    public List<String> uploadProductImages(String productId, List<MultipartFile> files, String sellerId) {
+    public List<String> uploadProductImages(String productId, List<MultipartFile> files, String sellerId, boolean replace) {
         // 1. Kiểm tra SP có thật không và có phải của chính Seller này không?
         Product product = productRepository.findById(productId)
                 .orElseThrow(() -> new RuntimeException("Sản phẩm không tồn tại!"));
@@ -137,7 +137,6 @@ public class ProductServiceImpl implements ProductService {
         }
 
         List<String> uploadedUrls = new ArrayList<>();
-        boolean isFirstImage = productImageRepository.findByProductId(productId).isEmpty();
 
         // 2. Upload tất cả lên S3 trước, nếu lỗi thì rollback các file đã upload
         for (MultipartFile file : files) {
@@ -158,7 +157,24 @@ public class ProductServiceImpl implements ProductService {
             }
         }
 
-        // 3. Chỉ lưu DB sau khi TẤT CẢ upload S3 thành công
+        // 3. Replace mode: xoá hết ảnh cũ (DB + S3) trước khi lưu ảnh mới.
+        // Chỉ chạy SAU khi upload thành công để tránh trường hợp xoá hết ảnh cũ
+        // nhưng upload mới lại fail → sản phẩm trống ảnh.
+        if (replace) {
+            List<ProductImage> oldImages = productImageRepository.findByProductId(productId);
+            for (ProductImage old : oldImages) {
+                try {
+                    imageUploadService.deleteImage(old.getImageUrl());
+                } catch (Exception ex) {
+                    log.warn("Không xoá được ảnh cũ trên S3: {}", old.getImageUrl());
+                }
+            }
+            productImageRepository.deleteAll(oldImages);
+        }
+
+        boolean isFirstImage = productImageRepository.findByProductId(productId).isEmpty();
+
+        // 4. Chỉ lưu DB sau khi TẤT CẢ upload S3 thành công
         for (String imageUrl : uploadedUrls) {
             ProductImage productImage = ProductImage.builder()
                     .product(product)

@@ -78,7 +78,11 @@ const sendGroupMessage = async ({ groupId, senderId, senderRole = 'USER', type =
     ...members
       .filter((m) => m.userId !== senderId)
       .map((m) => groupMemberModel.incrementUnread(groupId, m.userId)),
-    groupModel.updateGroupLastMessage(groupId, message.createdAt),
+    groupModel.updateGroupLastMessage(groupId, message.createdAt, {
+      preview: type === 'TEXT' ? content : '',
+      type,
+      senderId,
+    }),
   ]).catch(() => {});
 
   return message;
@@ -101,7 +105,11 @@ const sendSystemGroupMessage = async ({ groupId, senderId, type = 'CALL', conten
     ...members
       .filter((m) => m.userId !== senderId)
       .map((m) => groupMemberModel.incrementUnread(groupId, m.userId)),
-    groupModel.updateGroupLastMessage(groupId, message.createdAt),
+    groupModel.updateGroupLastMessage(groupId, message.createdAt, {
+      preview: type === 'TEXT' ? content : '',
+      type,
+      senderId,
+    }),
   ]).catch(() => {});
 
   return message;
@@ -151,8 +159,22 @@ const addGroupReaction = async (groupId, messageId, emoji, userId) => {
   return result;
 };
 
+const MAX_PINS_PER_GROUP = 5;
+
 const pinMessage = async (groupId, messageId, requesterId) => {
-  await requireOwnerOrDeputy(groupId, requesterId);
+  await requireMember(groupId, requesterId);
+
+  // Enforce max pin limit
+  const existingPins = await groupPinModel.listPinnedMessages(groupId);
+  if (existingPins.some((p) => p.messageId === messageId)) {
+    throw Object.assign(new Error('Tin nhắn này đã được ghim'), { status: 409 });
+  }
+  if (existingPins.length >= MAX_PINS_PER_GROUP) {
+    throw Object.assign(
+      new Error(`Chỉ được ghim tối đa ${MAX_PINS_PER_GROUP} tin nhắn. Hãy bỏ ghim bớt rồi thử lại.`),
+      { status: 400 },
+    );
+  }
 
   const msg = await groupMessageModel.getGroupMessageById(groupId, messageId);
   if (!msg) throw Object.assign(new Error('Tin nhắn không tồn tại'), { status: 404 });
@@ -177,7 +199,7 @@ const pinMessage = async (groupId, messageId, requesterId) => {
 };
 
 const unpinMessage = async (groupId, messageId, requesterId) => {
-  await requireOwnerOrDeputy(groupId, requesterId);
+  await requireMember(groupId, requesterId);
 
   await groupPinModel.unpinMessage(groupId, messageId);
   await groupMessageModel.setPinned(groupId, messageId, false);
