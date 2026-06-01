@@ -120,13 +120,29 @@ const listGroupsByUser = async (userId) => {
     .sort((a, b) => (b.lastMessageAt || b.updatedAt || '').localeCompare(a.lastMessageAt || a.updatedAt || ''));
 };
 
-const updateGroupLastMessage = async (groupId, timestamp) => {
+/**
+ * @param {string} groupId
+ * @param {string} timestamp ISO timestamp
+ * @param {object} [meta] - { preview, type, senderId }
+ */
+const updateGroupLastMessage = async (groupId, timestamp, meta = {}) => {
+  const { preview, type, senderId } = meta;
+  const hasMeta = preview !== undefined || type !== undefined || senderId !== undefined;
   await docClient.send(
     new UpdateCommand({
       TableName: TABLE,
       Key: { PK: `GROUP#${groupId}` },
-      UpdateExpression: 'SET lastMessageAt = :t',
-      ExpressionAttributeValues: { ':t': timestamp },
+      UpdateExpression: hasMeta
+        ? 'SET lastMessageAt = :t, lastMessage = :m, lastMessageType = :ty, lastMessageSenderId = :s'
+        : 'SET lastMessageAt = :t',
+      ExpressionAttributeValues: hasMeta
+        ? {
+            ':t': timestamp,
+            ':m': typeof preview === 'string' ? preview.slice(0, 100) : '',
+            ':ty': type || 'TEXT',
+            ':s': senderId || '',
+          }
+        : { ':t': timestamp },
     })
   );
 };

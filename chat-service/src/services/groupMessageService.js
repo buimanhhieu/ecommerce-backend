@@ -78,7 +78,11 @@ const sendGroupMessage = async ({ groupId, senderId, senderRole = 'USER', type =
     ...members
       .filter((m) => m.userId !== senderId)
       .map((m) => groupMemberModel.incrementUnread(groupId, m.userId)),
-    groupModel.updateGroupLastMessage(groupId, message.createdAt),
+    groupModel.updateGroupLastMessage(groupId, message.createdAt, {
+      preview: type === 'TEXT' ? content : '',
+      type,
+      senderId,
+    }),
   ]).catch(() => {});
 
   return message;
@@ -101,7 +105,11 @@ const sendSystemGroupMessage = async ({ groupId, senderId, type = 'CALL', conten
     ...members
       .filter((m) => m.userId !== senderId)
       .map((m) => groupMemberModel.incrementUnread(groupId, m.userId)),
-    groupModel.updateGroupLastMessage(groupId, message.createdAt),
+    groupModel.updateGroupLastMessage(groupId, message.createdAt, {
+      preview: type === 'TEXT' ? content : '',
+      type,
+      senderId,
+    }),
   ]).catch(() => {});
 
   return message;
