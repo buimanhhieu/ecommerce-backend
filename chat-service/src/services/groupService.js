@@ -431,6 +431,10 @@ module.exports = {
   getPendingMembers,
   approveMember,
   rejectMember,
+  getInviteLink,
+  resetInviteLink,
+  joinViaLink,
+  previewGroupViaLink,
   // export helpers for use by other services
   requireMember,
   requireOwnerOrDeputy,
