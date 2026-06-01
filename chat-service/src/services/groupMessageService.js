@@ -154,7 +154,7 @@ const addGroupReaction = async (groupId, messageId, emoji, userId) => {
 const MAX_PINS_PER_GROUP = 5;
 
 const pinMessage = async (groupId, messageId, requesterId) => {
-  await requireOwnerOrDeputy(groupId, requesterId);
+  await requireMember(groupId, requesterId);
 
   // Enforce max pin limit
   const existingPins = await groupPinModel.listPinnedMessages(groupId);
@@ -191,7 +191,7 @@ const pinMessage = async (groupId, messageId, requesterId) => {
 };
 
 const unpinMessage = async (groupId, messageId, requesterId) => {
-  await requireOwnerOrDeputy(groupId, requesterId);
+  await requireMember(groupId, requesterId);
 
   await groupPinModel.unpinMessage(groupId, messageId);
   await groupMessageModel.setPinned(groupId, messageId, false);
