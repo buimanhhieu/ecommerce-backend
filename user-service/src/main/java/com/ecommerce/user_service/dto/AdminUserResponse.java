@@ -17,4 +17,5 @@ public class AdminUserResponse {
     private String status;
     private String statusReason;
     private LocalDateTime createdAt;
+    private Boolean emailVerified;
 }

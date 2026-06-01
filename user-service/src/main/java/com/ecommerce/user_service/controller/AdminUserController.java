@@ -230,6 +230,7 @@ public class AdminUserController {
     }
 
     private AdminUserResponse toAdminResponse(User user) {
+        Boolean emailVerified = fetchEmailVerified(user.getUserId());
         return AdminUserResponse.builder()
                 .userId(user.getUserId())
                 .name(user.getName())
@@ -240,6 +241,22 @@ public class AdminUserController {
                 .status(user.getStatus() != null ? user.getStatus() : "ACTIVE")
                 .statusReason(user.getStatusReason())
                 .createdAt(user.getCreatedAt())
+                .emailVerified(emailVerified)
                 .build();
+    }
+
+    /** Best-effort lookup of email verification status from auth-service. */
+    @SuppressWarnings("unchecked")
+    private Boolean fetchEmailVerified(String userId) {
+        if (userId == null || userId.isBlank()) return null;
+        try {
+            String url = authServiceUrl + "/auth/internal/user-by-id/" + userId;
+            Map<String, Object> body = restTemplate.getForObject(url, Map.class);
+            if (body == null) return null;
+            Object v = body.get("emailVerified");
+            return v instanceof Boolean ? (Boolean) v : null;
+        } catch (Exception e) {
+            return null; // non-fatal: just don't set the flag
+        }
     }
 }
