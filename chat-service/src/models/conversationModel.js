@@ -287,7 +287,17 @@ const findExistingDirectConversation = async (user1Id, user2Id) => {
  */
 const updateDirectLastMessage = async (conversationId, senderId, recipientId, message) => {
   const now = Date.now();
-  const preview = typeof message.content === "string" ? message.content.substring(0, 100) : "";
+  // Friend request/accept messages have JSON content like {fromUserId,toUserId}
+  // — store a human-readable preview instead of the raw JSON so it doesn't leak
+  // into the sidebar.
+  let preview;
+  if (message.type === "FRIEND_REQUEST") {
+    preview = "[Lời mời kết bạn]";
+  } else if (message.type === "FRIEND_ACCEPT") {
+    preview = "[Đã chấp nhận kết bạn]";
+  } else {
+    preview = typeof message.content === "string" ? message.content.substring(0, 100) : "";
+  }
   await Promise.all([
     docClient.send(new UpdateCommand({
       TableName: TABLE,
