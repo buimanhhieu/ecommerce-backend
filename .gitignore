@@ -3,6 +3,7 @@
 *.docx
 # Ignore Markdown files
 *.md
+!**/rag/*.md
 # Dependencies
 node_modules/
 npm-debug.log
