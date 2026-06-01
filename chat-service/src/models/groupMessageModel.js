@@ -119,11 +119,14 @@ const getGroupMessages = async (groupId, userId, limit = 30, lastKey = null, cle
   });
 
   const pageItems = filtered.slice(0, limit);
+  // Capture the oldest SK BEFORE reversing — pageItems is sorted DESC so the
+  // last element is the oldest. After .reverse() the indexes flip and the
+  // cursor would point at the newest item, causing the next page to overlap
+  // and only advance by 1 message after dedupe on the client.
+  const oldestSk = pageItems.length > 0 ? pageItems[pageItems.length - 1].SK : null;
   const page = pageItems.reverse();
   const hasMore = filtered.length > limit;
-  const nextKey = hasMore && pageItems.length > 0
-    ? encodeCursor({ beforeSk: pageItems[pageItems.length - 1].SK })
-    : null;
+  const nextKey = hasMore && oldestSk ? encodeCursor({ beforeSk: oldestSk }) : null;
 
   return { messages: page, nextKey };
 };
