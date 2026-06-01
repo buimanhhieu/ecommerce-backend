@@ -37,7 +37,7 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
                 && !path.startsWith("/api/products/admin");
         boolean isWebsocket = path.startsWith("/socket.io") || path.startsWith("/ws");
         boolean isHealthCheck = path.equals("/api/ai/health");
-        boolean isStripeWebhook = path.equals("/api/payments/webhook");
+        boolean isWebhook = path.startsWith("/api/payments/webhook");
         boolean isPublicUserSearch = path.equals("/api/users/sellers/search") && method.equals("GET");
         boolean isPublicShop = path.startsWith("/api/users/shops/") && method.equals("GET");
         boolean isPublicVoucherShop = path.startsWith("/api/orders/vouchers/shop/") && method.equals("GET");
@@ -45,7 +45,7 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
         boolean isPublicAds = path.equals("/api/ads/campaigns/active");
         boolean isPublicAppeals = path.startsWith("/api/users/appeals/public");
         boolean isPublicPaymentCreate = path.startsWith("/api/payments/create");
-        boolean isPublic = isAuth || isPublicProduct || isWebsocket || isHealthCheck || isStripeWebhook
+        boolean isPublic = isAuth || isPublicProduct || isWebsocket || isHealthCheck || isWebhook
                 || isPublicUserSearch || isPublicShop || isPublicVoucherShop || isPublicShipping || isPublicAds || isPublicAppeals || isPublicPaymentCreate;
 
         String authHeader = request.getHeaders().getFirst("Authorization");
