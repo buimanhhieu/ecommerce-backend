@@ -151,8 +151,22 @@ const addGroupReaction = async (groupId, messageId, emoji, userId) => {
   return result;
 };
 
+const MAX_PINS_PER_GROUP = 5;
+
 const pinMessage = async (groupId, messageId, requesterId) => {
   await requireOwnerOrDeputy(groupId, requesterId);
+
+  // Enforce max pin limit
+  const existingPins = await groupPinModel.listPinnedMessages(groupId);
+  if (existingPins.some((p) => p.messageId === messageId)) {
+    throw Object.assign(new Error('Tin nhắn này đã được ghim'), { status: 409 });
+  }
+  if (existingPins.length >= MAX_PINS_PER_GROUP) {
+    throw Object.assign(
+      new Error(`Chỉ được ghim tối đa ${MAX_PINS_PER_GROUP} tin nhắn. Hãy bỏ ghim bớt rồi thử lại.`),
+      { status: 400 },
+    );
+  }
 
   const msg = await groupMessageModel.getGroupMessageById(groupId, messageId);
   if (!msg) throw Object.assign(new Error('Tin nhắn không tồn tại'), { status: 404 });
