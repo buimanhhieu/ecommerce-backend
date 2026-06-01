@@ -162,7 +162,11 @@ public class PaymentGatewayController {
                 callbackData.put("providerTransactionId", verifiedData.getReference());
                 callbackData.put("rawResponse", verifiedData.getDescription());
                 
-                restTemplate.postForEntity(updateUrl, callbackData, Void.class);
+                try {
+                    restTemplate.postForEntity(updateUrl, callbackData, Void.class);
+                } catch (org.springframework.web.client.RestClientException ex) {
+                    log.warn("Could not update order status in order-service (might be a dummy test webhook from PayOS): {}", ex.getMessage());
+                }
             }
             return ResponseEntity.noContent().build();
         } catch (Exception e) {
