@@ -47,6 +47,21 @@ public class SellerApplicationServiceImpl implements SellerApplicationService {
             throw new IllegalStateException("TAX_CODE_BLACKLISTED");
         }
 
+        // Báo lỗi sớm nếu CCCD/mã số thuế đã thuộc về user khác (tránh để DB throw constraint thô)
+        SellerApplication ownApp = applicationRepository.findByUserId(userId).orElse(null);
+        if (req.getIdNumber() != null && !req.getIdNumber().isBlank()) {
+            boolean sameAsOwn = ownApp != null && req.getIdNumber().equals(ownApp.getIdNumber());
+            if (!sameAsOwn && applicationRepository.existsByIdNumber(req.getIdNumber())) {
+                throw new IllegalStateException("ID_NUMBER_ALREADY_USED");
+            }
+        }
+        if (req.getTaxCode() != null && !req.getTaxCode().isBlank()) {
+            boolean sameAsOwn = ownApp != null && req.getTaxCode().equals(ownApp.getTaxCode());
+            if (!sameAsOwn && applicationRepository.existsByTaxCode(req.getTaxCode())) {
+                throw new IllegalStateException("TAX_CODE_ALREADY_USED");
+            }
+        }
+
         // So sánh sau khi chuẩn hoá: bỏ dấu, viết hoa, bỏ khoảng trắng thừa
         boolean bankNameMatch = normalize(req.getFullName()).equals(normalize(req.getBankHolder()));
 
