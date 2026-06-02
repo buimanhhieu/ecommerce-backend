@@ -198,12 +198,13 @@ public class ProductServiceImpl implements ProductService {
 
     @Override
     @Transactional(readOnly = true)
-    public Page<ProductResponse> filterAndSearchProducts(String keyword, String categoryId, String sellerId, Double minPrice, Double maxPrice, Pageable pageable) {
-        log.info("Tìm kiếm sản phẩm với keyword: {}, categoryId: {}, sellerId: {}, price: {} - {}", keyword, categoryId, sellerId, minPrice, maxPrice);
+    public Page<ProductResponse> filterAndSearchProducts(String keyword, String categoryId, String sellerId, Double minPrice, Double maxPrice, Integer minRating, Pageable pageable) {
+        log.info("Tìm kiếm sản phẩm với keyword: {}, categoryId: {}, sellerId: {}, price: {} - {}, minRating: {}", keyword, categoryId, sellerId, minPrice, maxPrice, minRating);
 
         // Chuyển đổi Double sang BigDecimal để tính toán chính xác tiền tệ
         BigDecimal min = minPrice != null ? BigDecimal.valueOf(minPrice) : null;
         BigDecimal max = maxPrice != null ? BigDecimal.valueOf(maxPrice) : null;
+        BigDecimal rating = minRating != null ? BigDecimal.valueOf(minRating) : null;
 
         Page<Product> productPage = productRepository.searchProducts(
                 keyword,
@@ -212,6 +213,7 @@ public class ProductServiceImpl implements ProductService {
                 ProductStatus.ACTIVE,
                 min,
                 max,
+                rating,
                 pageable
         );
 

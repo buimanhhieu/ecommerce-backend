@@ -113,6 +113,7 @@ public class ProductController {
             @RequestParam(value = "sellerId", required = false) String sellerId,
             @RequestParam(value = "minPrice", required = false) Double minPrice,
             @RequestParam(value = "maxPrice", required = false) Double maxPrice,
+            @RequestParam(value = "rating", required = false) Integer rating,
             @RequestParam(value = "sort", required = false) String sort,
             @RequestParam(value = "page", defaultValue = "0") int page,
             @RequestParam(value = "size", defaultValue = "20") int size) {
@@ -126,7 +127,7 @@ public class ProductController {
         Pageable pageable = PageRequest.of(page, size, springSort);
 
         org.springframework.data.domain.Page<ProductResponse> products =
-                productService.filterAndSearchProducts(keyword, categoryId, sellerId, minPrice, maxPrice, pageable);
+                productService.filterAndSearchProducts(keyword, categoryId, sellerId, minPrice, maxPrice, rating, pageable);
 
         java.util.Map<String, Object> body = new java.util.LinkedHashMap<>();
         body.put("content", products.getContent());

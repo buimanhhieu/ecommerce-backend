@@ -50,6 +50,7 @@ public interface ProductRepository extends JpaRepository<Product, String> {
            "(COALESCE(:sellerId, '') = '' OR p.sellerId = :sellerId) AND " +
            "(:minPrice IS NULL OR p.price >= :minPrice) AND " +
            "(:maxPrice IS NULL OR p.price <= :maxPrice) AND " +
+           "(:minRating IS NULL OR p.ratingAvg >= :minRating) AND " +
            "p.status = :status",
            countQuery = "SELECT COUNT(p) FROM Product p JOIN p.category c WHERE " +
            "(COALESCE(:keyword, '') = '' OR LOWER(FUNCTION('unaccent', p.name)) LIKE LOWER(FUNCTION('unaccent', CONCAT('%', :keyword, '%')))) AND " +
@@ -57,6 +58,7 @@ public interface ProductRepository extends JpaRepository<Product, String> {
            "(COALESCE(:sellerId, '') = '' OR p.sellerId = :sellerId) AND " +
            "(:minPrice IS NULL OR p.price >= :minPrice) AND " +
            "(:maxPrice IS NULL OR p.price <= :maxPrice) AND " +
+           "(:minRating IS NULL OR p.ratingAvg >= :minRating) AND " +
            "p.status = :status")
     Page<Product> searchProducts(
             @Param("keyword") String keyword,
@@ -65,6 +67,7 @@ public interface ProductRepository extends JpaRepository<Product, String> {
             @Param("status") ProductStatus status,
             @Param("minPrice") BigDecimal minPrice,
             @Param("maxPrice") BigDecimal maxPrice,
+            @Param("minRating") BigDecimal minRating,
             Pageable pageable
     );
 
