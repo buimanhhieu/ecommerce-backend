@@ -15,7 +15,11 @@ public interface SellerApplicationRepository extends JpaRepository<SellerApplica
 
     boolean existsByIdNumber(String idNumber);
 
+    boolean existsByIdNumberAndUserIdNot(String idNumber, String userId);
+
     boolean existsByTaxCode(String taxCode);
+
+    boolean existsByTaxCodeAndUserIdNot(String taxCode, String userId);
 
     Page<SellerApplication> findByStatus(String status, Pageable pageable);
 
