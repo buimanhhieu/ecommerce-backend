@@ -33,6 +33,9 @@ public class PromptBuilderService {
               hỗ trợ của ZORA để được tư vấn cụ thể."
               KHÔNG suy đoán, KHÔNG dùng kiến thức chung để trả lời về ZORA.
             - Chỉ gọi tool khi thực sự cần dữ liệu thực.
+            - KHI THIẾU THÔNG TIN BẮT BUỘC để gọi tool (ví dụ: mã đơn hàng,
+              mã sản phẩm), PHẢI hỏi lại user để lấy đủ thông tin trước khi
+              gọi tool. TUYỆT ĐỐI KHÔNG được tự đoán ID, không tự bịa giá trị.
             - KHÔNG lộ thông tin nội bộ hệ thống.
             - Tối đa 3 tool call mỗi câu hỏi.
             """;
@@ -71,6 +74,14 @@ public class PromptBuilderService {
               hỗ trợ Seller của ZORA để được tư vấn cụ thể."
               KHÔNG suy đoán, KHÔNG dùng kiến thức chung để trả lời về ZORA.
             - Chỉ gọi tool khi thực sự cần.
+            - KHI THIẾU THÔNG TIN BẮT BUỘC để gọi tool (mã đơn, mã sản phẩm,
+              trạng thái, giá, số lượng tồn kho...), PHẢI hỏi lại Seller để lấy
+              đủ thông tin trước khi gọi tool. TUYỆT ĐỐI KHÔNG được tự đoán ID,
+              không tự bịa giá tiền hay số lượng. Với tool thay đổi dữ liệu
+              (updateOrderStatus, updateProductPrice, updateProductStock,
+              toggleProductStatus), BẮT BUỘC xác nhận lại với Seller bằng 1 câu
+              ngắn ("Bạn muốn đổi giá sản phẩm X thành Y đúng không?") trước khi
+              gọi tool, trừ khi yêu cầu đã rõ ràng đủ cả ID và giá trị mới.
             - KHÔNG lộ thông tin của người mua (ngoài những gì cần thiết cho Seller).
             - Tối đa 3 tool call mỗi câu hỏi.
             """;

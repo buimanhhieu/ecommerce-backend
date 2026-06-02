@@ -41,7 +41,14 @@ public class UserChatTools {
     public Map<String, Object> getProductDetail(
             @ToolParam(description = "ID sản phẩm", required = true) String productId,
             ToolContext ctx) {
-        return productClient.getProductDetail(productId);
+        if (productId == null || productId.trim().isEmpty()) {
+            return Map.of(
+                    "error", "MISSING_FIELD",
+                    "field", "productId",
+                    "message", "Thiếu mã sản phẩm. Hãy hỏi lại user xem họ muốn xem sản phẩm nào (gợi ý dùng searchProducts trước)."
+            );
+        }
+        return productClient.getProductDetail(productId.trim());
     }
 
     @Tool(description = "Lấy danh sách đơn hàng gần nhất của user. Dùng khi user hỏi về đơn hàng, vận chuyển.")
@@ -53,7 +60,14 @@ public class UserChatTools {
     public Map<String, Object> getOrderDetail(
             @ToolParam(description = "Mã đơn hàng (orderId)", required = true) String orderId,
             ToolContext ctx) {
-        return orderClient.getOrderDetail(orderId, userId(ctx));
+        if (orderId == null || orderId.trim().isEmpty()) {
+            return Map.of(
+                    "error", "MISSING_FIELD",
+                    "field", "orderId",
+                    "message", "Thiếu mã đơn hàng. Hãy hỏi lại user mã đơn cần xem (gợi ý dùng getMyOrders trước để xem danh sách)."
+            );
+        }
+        return orderClient.getOrderDetail(orderId.trim(), userId(ctx));
     }
 
     @Tool(description = "Xem giỏ hàng hiện tại của user.")

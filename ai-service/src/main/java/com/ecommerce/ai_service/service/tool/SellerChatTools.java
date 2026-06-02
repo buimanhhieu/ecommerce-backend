@@ -51,23 +51,44 @@ public class SellerChatTools {
             @ToolParam(description = "Mã đơn hàng", required = true) String orderId,
             @ToolParam(description = "Trạng thái mới (CONFIRMED, SHIPPING, DELIVERED, CANCELLED)", required = true) String status,
             ToolContext ctx) {
-        return orderClient.updateOrderStatus(orderId, status, userId(ctx));
+        if (isBlank(orderId)) return missing("orderId", "mã đơn hàng cần cập nhật");
+        if (isBlank(status)) return missing("status", "trạng thái mới (CONFIRMED/SHIPPING/DELIVERED/CANCELLED)");
+        String s = status.trim().toUpperCase();
+        if (!s.equals("CONFIRMED") && !s.equals("SHIPPING") && !s.equals("DELIVERED") && !s.equals("CANCELLED")) {
+            return Map.of("error", "INVALID_STATUS",
+                    "message", "Trạng thái không hợp lệ. Chỉ chấp nhận: CONFIRMED, SHIPPING, DELIVERED, CANCELLED.");
+        }
+        return orderClient.updateOrderStatus(orderId.trim(), s, userId(ctx));
     }
 
     @Tool(description = "Cập nhật giá bán của một sản phẩm.")
     public Map<String, Object> updateProductPrice(
             @ToolParam(description = "Mã sản phẩm", required = true) String productId,
-            @ToolParam(description = "Giá mới", required = true) Double price,
+            @ToolParam(description = "Giá mới (VNĐ, số dương)", required = true) String price,
             ToolContext ctx) {
-        return productClient.updateProduct(productId, Map.of("price", price), userId(ctx));
+        if (isBlank(productId)) return missing("productId", "mã sản phẩm cần đổi giá");
+        if (isBlank(price)) return missing("price", "giá mới (VNĐ)");
+        Double p = parseDouble(price);
+        if (p == null || p <= 0) {
+            return Map.of("error", "INVALID_PRICE",
+                    "message", "Giá không hợp lệ. Hãy hỏi lại Seller giá mới là bao nhiêu (số dương, VNĐ).");
+        }
+        return productClient.updateProduct(productId.trim(), Map.of("price", p), userId(ctx));
     }
 
     @Tool(description = "Cập nhật số lượng tồn kho của một sản phẩm.")
     public Map<String, Object> updateProductStock(
             @ToolParam(description = "Mã sản phẩm", required = true) String productId,
-            @ToolParam(description = "Số lượng tồn kho mới", required = true) Integer stock,
+            @ToolParam(description = "Số lượng tồn kho mới (số nguyên >= 0)", required = true) String stock,
             ToolContext ctx) {
-        return productClient.updateProduct(productId, Map.of("stock", stock), userId(ctx));
+        if (isBlank(productId)) return missing("productId", "mã sản phẩm cần cập nhật tồn kho");
+        if (isBlank(stock)) return missing("stock", "số lượng tồn kho mới");
+        Integer s = parseInt(stock);
+        if (s == null || s < 0) {
+            return Map.of("error", "INVALID_STOCK",
+                    "message", "Số lượng tồn kho không hợp lệ. Hãy hỏi lại Seller số lượng là bao nhiêu (số nguyên >= 0).");
+        }
+        return productClient.updateProduct(productId.trim(), Map.of("stock", s), userId(ctx));
     }
 
     @Tool(description = "Đổi trạng thái của một sản phẩm (tạm ngưng bán hoặc mở bán lại).")
@@ -75,14 +96,48 @@ public class SellerChatTools {
             @ToolParam(description = "Mã sản phẩm", required = true) String productId,
             @ToolParam(description = "Trạng thái mới: 'DISABLED' (Ngưng bán) hoặc 'ACTIVE' (Đang bán)", required = true) String status,
             ToolContext ctx) {
-        if ("DISABLED".equalsIgnoreCase(status)) {
-            return productClient.disableProduct(productId, userId(ctx));
-        } else {
-            return productClient.updateProduct(productId, Map.of("status", "ACTIVE"), userId(ctx));
+        if (isBlank(productId)) return missing("productId", "mã sản phẩm cần đổi trạng thái");
+        if (isBlank(status)) return missing("status", "trạng thái mới (ACTIVE hoặc DISABLED)");
+        String s = status.trim().toUpperCase();
+        if (s.equals("DISABLED")) {
+            return productClient.disableProduct(productId.trim(), userId(ctx));
         }
+        if (s.equals("ACTIVE")) {
+            return productClient.updateProduct(productId.trim(), Map.of("status", "ACTIVE"), userId(ctx));
+        }
+        return Map.of("error", "INVALID_STATUS",
+                "message", "Trạng thái không hợp lệ. Chỉ chấp nhận: ACTIVE hoặc DISABLED.");
     }
 
     private String userId(ToolContext ctx) {
         return ctx.getContext().get("userId").toString();
+    }
+
+    private boolean isBlank(String s) {
+        return s == null || s.trim().isEmpty();
+    }
+
+    private Map<String, Object> missing(String field, String description) {
+        return Map.of(
+                "error", "MISSING_FIELD",
+                "field", field,
+                "message", "Thiếu thông tin: " + description + ". Hãy hỏi lại Seller để lấy đủ thông tin trước khi gọi tool."
+        );
+    }
+
+    private Double parseDouble(String value) {
+        try {
+            return Double.parseDouble(value.trim().replace(",", ""));
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    private Integer parseInt(String value) {
+        try {
+            return Integer.parseInt(value.trim().replace(",", ""));
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 }
