@@ -60,23 +60,23 @@ public class SellerApplicationServiceImpl implements SellerApplicationService {
         // So sánh sau khi chuẩn hoá: bỏ dấu, viết hoa, bỏ khoảng trắng thừa
         boolean bankNameMatch = normalize(req.getFullName()).equals(normalize(req.getBankHolder()));
 
-        // Gọi OCR server-side từ ảnh CCCD mặt trước — không tin giá trị client gửi lên
+        // Gọi OCR server-side từ ảnh CCCD mặt trước — không tin giá trị client gửi lên.
+        // Nếu OCR fail (ảnh không phải CCCD / không đọc được) → reject ngay, không lưu đơn.
         String serverOcrFullName = null;
         String serverOcrIdNumber = null;
         Boolean ocrMatch = null;
         if (req.getIdFrontUrl() != null && !req.getIdFrontUrl().isBlank()) {
             OcrResult ocr = ocrService.extractCccdInfo(req.getIdFrontUrl());
-            if (ocr.isSuccess()) {
-                serverOcrFullName = ocr.getFullName();
-                serverOcrIdNumber = ocr.getIdNumber();
-                boolean nameMatch = normalize(req.getFullName()).equals(normalize(ocr.getFullName()));
-                boolean idMatch = normalize(req.getIdNumber()).equals(normalize(ocr.getIdNumber()));
-                ocrMatch = nameMatch && idMatch;
-                log.info("[OCR] nameMatch={} idMatch={} → ocrMatch={}", nameMatch, idMatch, ocrMatch);
-            } else {
-                ocrMatch = false;
+            if (!ocr.isSuccess() || ocr.getIdNumber() == null || ocr.getIdNumber().isBlank()) {
                 log.warn("[OCR] OCR failed: {}", ocr.getErrorMessage());
+                throw new IllegalStateException("INVALID_CCCD_IMAGE");
             }
+            serverOcrFullName = ocr.getFullName();
+            serverOcrIdNumber = ocr.getIdNumber();
+            boolean nameMatch = normalize(req.getFullName()).equals(normalize(ocr.getFullName()));
+            boolean idMatch = normalize(req.getIdNumber()).equals(normalize(ocr.getIdNumber()));
+            ocrMatch = nameMatch && idMatch;
+            log.info("[OCR] nameMatch={} idMatch={} → ocrMatch={}", nameMatch, idMatch, ocrMatch);
         }
 
         SellerApplication existing = applicationRepository.findByUserId(userId).orElse(null);

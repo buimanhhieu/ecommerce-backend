@@ -84,6 +84,8 @@ public class GlobalExceptionHandler {
                 return "Đơn đăng ký của bạn đang chờ duyệt hoặc đã được duyệt.";
             case "RESUBMIT_LIMIT_EXCEEDED":
                 return "Bạn đã nộp lại quá số lần cho phép. Vui lòng liên hệ hỗ trợ.";
+            case "INVALID_CCCD_IMAGE":
+                return "Ảnh CCCD không hợp lệ, vui lòng nhập lại ảnh CCCD.";
             default:
                 return code;
         }
