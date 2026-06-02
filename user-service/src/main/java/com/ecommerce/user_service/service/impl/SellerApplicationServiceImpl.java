@@ -60,12 +60,32 @@ public class SellerApplicationServiceImpl implements SellerApplicationService {
         // So sánh sau khi chuẩn hoá: bỏ dấu, viết hoa, bỏ khoảng trắng thừa
         boolean bankNameMatch = normalize(req.getFullName()).equals(normalize(req.getBankHolder()));
 
-        // Gọi OCR server-side từ ảnh CCCD mặt trước — không tin giá trị client gửi lên.
-        // Nếu OCR fail (ảnh không phải CCCD / không đọc được) → reject ngay, không lưu đơn.
-        String serverOcrFullName = null;
-        String serverOcrIdNumber = null;
-        Boolean ocrMatch = null;
-        if (req.getIdFrontUrl() != null && !req.getIdFrontUrl().isBlank()) {
+        SellerApplication existing = applicationRepository.findByUserId(userId).orElse(null);
+
+        // Nếu user resubmit và giữ nguyên ảnh CCCD cũ (vd: admin chỉ yêu cầu đổi tên shop) →
+        // tin giá trị OCR đã quét và lưu trước đó, không cần gọi OCR lại.
+        boolean reuseStoredOcr = existing != null
+                && existing.getIdFrontUrl() != null
+                && existing.getIdFrontUrl().equals(req.getIdFrontUrl())
+                && existing.getIdNumber() != null
+                && !existing.getIdNumber().isBlank();
+
+        String serverOcrFullName;
+        String serverOcrIdNumber;
+        Boolean ocrMatch;
+        String effectiveIdNumber;
+        String effectiveFullName;
+
+        if (reuseStoredOcr) {
+            log.info("[OCR] Bỏ qua quét OCR — user giữ nguyên ảnh CCCD cũ");
+            serverOcrFullName = existing.getOcrFullName();
+            serverOcrIdNumber = existing.getOcrIdNumber();
+            ocrMatch = existing.getOcrMatch();
+            effectiveIdNumber = existing.getIdNumber();
+            effectiveFullName = existing.getFullName();
+        } else if (req.getIdFrontUrl() != null && !req.getIdFrontUrl().isBlank()) {
+            // Gọi OCR server-side từ ảnh CCCD mặt trước — không tin giá trị client gửi lên.
+            // Nếu OCR fail (ảnh không phải CCCD / không đọc được) → reject ngay, không lưu đơn.
             OcrResult ocr = ocrService.extractCccdInfo(req.getIdFrontUrl());
             if (!ocr.isSuccess() || ocr.getIdNumber() == null || ocr.getIdNumber().isBlank()) {
                 log.warn("[OCR] OCR failed: {}", ocr.getErrorMessage());
@@ -76,10 +96,16 @@ public class SellerApplicationServiceImpl implements SellerApplicationService {
             boolean nameMatch = normalize(req.getFullName()).equals(normalize(ocr.getFullName()));
             boolean idMatch = normalize(req.getIdNumber()).equals(normalize(ocr.getIdNumber()));
             ocrMatch = nameMatch && idMatch;
+            effectiveIdNumber = req.getIdNumber();
+            effectiveFullName = req.getFullName();
             log.info("[OCR] nameMatch={} idMatch={} → ocrMatch={}", nameMatch, idMatch, ocrMatch);
+        } else {
+            serverOcrFullName = null;
+            serverOcrIdNumber = null;
+            ocrMatch = null;
+            effectiveIdNumber = req.getIdNumber();
+            effectiveFullName = req.getFullName();
         }
-
-        SellerApplication existing = applicationRepository.findByUserId(userId).orElse(null);
 
         SellerApplication application;
         if (existing != null) {
@@ -97,8 +123,8 @@ public class SellerApplicationServiceImpl implements SellerApplicationService {
             existing.setWarehouseGhnDistrictId(req.getWarehouseGhnDistrictId());
             existing.setWarehouseGhnWardCode(req.getWarehouseGhnWardCode());
             existing.setAccountType(req.getAccountType());
-            existing.setFullName(req.getFullName());
-            existing.setIdNumber(req.getIdNumber());
+            existing.setFullName(effectiveFullName);
+            existing.setIdNumber(effectiveIdNumber);
             existing.setIdFrontUrl(req.getIdFrontUrl());
             existing.setIdBackUrl(req.getIdBackUrl());
             existing.setSelfieUrl(req.getSelfieUrl());
@@ -134,8 +160,8 @@ public class SellerApplicationServiceImpl implements SellerApplicationService {
                     .warehouseGhnDistrictId(req.getWarehouseGhnDistrictId())
                     .warehouseGhnWardCode(req.getWarehouseGhnWardCode())
                     .accountType(req.getAccountType())
-                    .fullName(req.getFullName())
-                    .idNumber(req.getIdNumber())
+                    .fullName(effectiveFullName)
+                    .idNumber(effectiveIdNumber)
                     .idFrontUrl(req.getIdFrontUrl())
                     .idBackUrl(req.getIdBackUrl())
                     .selfieUrl(req.getSelfieUrl())

@@ -20,6 +20,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -36,13 +38,16 @@ class SellerApplicationServiceImplTest {
     private static final String CCCD = "001087034567";
     private static final String FULL_NAME = "NGUYEN VAN A";
 
+    private static final String OLD_FRONT_URL = "https://s3/front-old.jpg";
+    private static final String NEW_FRONT_URL = "https://s3/front-new.jpg";
+
     private SellerApplicationRequest validRequest() {
         SellerApplicationRequest req = new SellerApplicationRequest();
         req.setShopName("Shop A");
         req.setAccountType("INDIVIDUAL");
         req.setFullName(FULL_NAME);
         req.setIdNumber(CCCD);
-        req.setIdFrontUrl("https://s3/front.jpg");
+        req.setIdFrontUrl(NEW_FRONT_URL);
         req.setIdBackUrl("https://s3/back.jpg");
         req.setSelfieUrl("https://s3/selfie.jpg");
         req.setBankName("Techcombank");
@@ -58,6 +63,10 @@ class SellerApplicationServiceImplTest {
                 .status("REJECTED")
                 .idNumber(CCCD)
                 .fullName(FULL_NAME)
+                .idFrontUrl(OLD_FRONT_URL)
+                .ocrFullName(FULL_NAME)
+                .ocrIdNumber(CCCD)
+                .ocrMatch(true)
                 .shopName("Old Shop")
                 .accountType("INDIVIDUAL")
                 .resubmitCount(0)
@@ -96,6 +105,49 @@ class SellerApplicationServiceImplTest {
         assertThatThrownBy(() -> service.submit(USER_ID, validRequest(), "127.0.0.1"))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("ID_NUMBER_ALREADY_USED");
+    }
+
+    @Test
+    void resubmit_giuNguyenAnhCu_khongQuetLaiOcr_thanhCong() {
+        // Given: U1 có đơn REJECTED, idFrontUrl + idNumber đã được OCR và lưu trước đó
+        SellerApplication existing = existingRejected();
+        when(applicationRepository.findByUserId(USER_ID)).thenReturn(Optional.of(existing));
+        when(applicationRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        // When: U1 chỉ đổi tên shop, giữ nguyên ảnh CCCD cũ. Frontend không re-upload nên
+        // ocrFullName/ocrIdNumber rỗng, idFrontUrl pre-fill = existing.idFrontUrl
+        SellerApplicationRequest req = validRequest();
+        req.setShopName("Tên shop mới");
+        req.setIdFrontUrl(OLD_FRONT_URL);
+        req.setFullName("");
+        req.setIdNumber("");
+
+        SellerApplicationResponse result = service.submit(USER_ID, req, "127.0.0.1");
+
+        // Then: OCR KHÔNG được gọi lại, idNumber/fullName giữ nguyên giá trị stored
+        verify(ocrService, never()).extractCccdInfo(anyString());
+        assertThat(result.getIdNumber()).isEqualTo(CCCD);
+        assertThat(result.getFullName()).isEqualTo(FULL_NAME);
+        assertThat(result.getShopName()).isEqualTo("Tên shop mới");
+        assertThat(result.getStatus()).isEqualTo("PENDING");
+    }
+
+    @Test
+    void resubmit_voiAnhMoi_thiQuetOcrLai() {
+        // Given: U1 có đơn REJECTED với idFrontUrl cũ
+        SellerApplication existing = existingRejected();
+        when(applicationRepository.findByUserId(USER_ID)).thenReturn(Optional.of(existing));
+        when(applicationRepository.existsByIdNumberAndUserIdNot(anyString(), anyString())).thenReturn(false);
+        when(ocrService.extractCccdInfo(anyString())).thenReturn(
+                OcrResult.builder().success(true).idNumber(CCCD).fullName(FULL_NAME).build()
+        );
+        when(applicationRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        // When: User upload ảnh CCCD mới (validRequest mặc định dùng NEW_FRONT_URL)
+        service.submit(USER_ID, validRequest(), "127.0.0.1");
+
+        // Then: OCR phải được gọi với ảnh mới
+        verify(ocrService).extractCccdInfo(NEW_FRONT_URL);
     }
 
     @Test
