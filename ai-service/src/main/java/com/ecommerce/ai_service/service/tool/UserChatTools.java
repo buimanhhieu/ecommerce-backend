@@ -22,10 +22,19 @@ public class UserChatTools {
     @Tool(description = "Tìm kiếm sản phẩm theo từ khóa. Dùng khi user muốn tìm mua gì đó.")
     public Map<String, Object> searchProducts(
             @ToolParam(description = "Từ khóa tìm kiếm", required = true) String keyword,
-            @ToolParam(description = "Giá tối thiểu (VNĐ)") Double minPrice,
-            @ToolParam(description = "Giá tối đa (VNĐ)") Double maxPrice,
+            @ToolParam(description = "Giá tối thiểu (VNĐ), để trống nếu không lọc") String minPrice,
+            @ToolParam(description = "Giá tối đa (VNĐ), để trống nếu không lọc") String maxPrice,
             ToolContext ctx) {
-        return productClient.searchProducts(keyword, null, minPrice, maxPrice);
+        return productClient.searchProducts(keyword, null, parseDouble(minPrice), parseDouble(maxPrice));
+    }
+
+    private Double parseDouble(String value) {
+        if (value == null || value.isBlank()) return null;
+        try {
+            return Double.parseDouble(value.trim());
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     @Tool(description = "Lấy chi tiết một sản phẩm theo ID.")
