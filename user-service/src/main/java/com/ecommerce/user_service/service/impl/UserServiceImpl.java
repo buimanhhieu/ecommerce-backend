@@ -16,10 +16,12 @@ import com.ecommerce.user_service.service.S3Service;
 import com.ecommerce.user_service.service.UserService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.client.RestTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
@@ -31,13 +33,17 @@ import java.util.stream.Collectors;
 @Slf4j
 public class UserServiceImpl implements UserService {
 
-    private final UserRepository userRepository;
+     private final UserRepository userRepository;
     private final AddressRepository addressRepository;
     private final UserBankAccountRepository bankAccountRepository;
     private final UserCreditCardRepository creditCardRepository;
     private final SellerProfileRepository sellerProfileRepository;
     private final S3Service s3Service;
     private final com.ecommerce.user_service.service.SellerEmailService emailService;
+    private final RestTemplate restTemplate;
+
+    @Value("${services.auth-url:http://auth-service:8081}")
+    private String authServiceUrl;
 
     private final java.util.Map<String, String> bankOtpMap = new java.util.concurrent.ConcurrentHashMap<>();
     private final java.util.Map<String, Long> bankOtpExpiryMap = new java.util.concurrent.ConcurrentHashMap<>();
@@ -60,11 +66,51 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
-    @Transactional(readOnly = true)
+    @Transactional
     public UserResponse getProfileById(String userId) {
-        User user = userRepository.findByUserId(userId)
-                .orElseThrow(() -> new ResourceNotFoundException("User not found: " + userId));
-        return mapToUserResponse(user);
+        java.util.Optional<User> userOpt = userRepository.findByUserId(userId);
+        if (userOpt.isPresent()) {
+            return mapToUserResponse(userOpt.get());
+        }
+
+        // Try to fetch email from auth-service
+        String email = null;
+        try {
+            String url = authServiceUrl + "/auth/internal/user-by-id/" + userId;
+            java.util.Map<String, Object> body = restTemplate.getForObject(url, java.util.Map.class);
+            if (body != null) {
+                email = (String) body.get("email");
+            }
+        } catch (Exception e) {
+            log.warn("User {} not found in auth-service: {}", userId, e.getMessage());
+        }
+
+        String friendlyName = "User " + (userId.length() > 6 ? userId.substring(userId.length() - 6).toUpperCase() : userId);
+        
+        // If it exists in auth-service, we can try to save it to DB
+        if (email != null) {
+            try {
+                User newUser = User.builder()
+                        .userId(userId)
+                        .email(email)
+                        .name(friendlyName)
+                        .role("USER")
+                        .status("ACTIVE")
+                        .build();
+                User saved = userRepository.save(newUser);
+                return mapToUserResponse(saved);
+            } catch (Exception e) {
+                log.error("Failed to save placeholder user {} to DB: {}", userId, e.getMessage());
+            }
+        }
+
+        // Fallback to transient user response (not saved to DB to prevent foreign key errors)
+        return UserResponse.builder()
+                .id(userId)
+                .fullName(friendlyName)
+                .email(email)
+                .role("USER")
+                .build();
     }
 
     @Override
