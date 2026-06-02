@@ -43,15 +43,16 @@ public interface ProductRepository extends JpaRepository<Product, String> {
 
     // 6. Lọc sản phẩm theo Danh mục + Khoảng giá min/max + Trạng thái ACTIVE (Có phân trang)
     // JOIN FETCH p.category để tránh N+1 query khi mapToProductResponse gọi product.getCategory().getName()
+    // unaccent() để keyword tiếng Việt có/không dấu đều match (ví dụ: "dien thoai" tìm được "Điện thoại")
     @Query(value = "SELECT p FROM Product p JOIN FETCH p.category c WHERE " +
-           "(COALESCE(:keyword, '') = '' OR UPPER(p.name) LIKE UPPER(CONCAT('%', :keyword, '%'))) AND " +
+           "(COALESCE(:keyword, '') = '' OR LOWER(FUNCTION('unaccent', p.name)) LIKE LOWER(FUNCTION('unaccent', CONCAT('%', :keyword, '%')))) AND " +
            "(COALESCE(:categoryId, '') = '' OR c.id = :categoryId) AND " +
            "(COALESCE(:sellerId, '') = '' OR p.sellerId = :sellerId) AND " +
            "(:minPrice IS NULL OR p.price >= :minPrice) AND " +
            "(:maxPrice IS NULL OR p.price <= :maxPrice) AND " +
            "p.status = :status",
            countQuery = "SELECT COUNT(p) FROM Product p JOIN p.category c WHERE " +
-           "(COALESCE(:keyword, '') = '' OR UPPER(p.name) LIKE UPPER(CONCAT('%', :keyword, '%'))) AND " +
+           "(COALESCE(:keyword, '') = '' OR LOWER(FUNCTION('unaccent', p.name)) LIKE LOWER(FUNCTION('unaccent', CONCAT('%', :keyword, '%')))) AND " +
            "(COALESCE(:categoryId, '') = '' OR c.id = :categoryId) AND " +
            "(COALESCE(:sellerId, '') = '' OR p.sellerId = :sellerId) AND " +
            "(:minPrice IS NULL OR p.price >= :minPrice) AND " +

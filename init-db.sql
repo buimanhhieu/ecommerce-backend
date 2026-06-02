@@ -5,3 +5,6 @@ CREATE DATABASE auth_db;
 CREATE DATABASE ai_db;
 CREATE DATABASE cart_db;
 CREATE DATABASE user_db;
+
+\c product_db
+CREATE EXTENSION IF NOT EXISTS unaccent;
