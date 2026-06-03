@@ -24,36 +24,52 @@ public class RagIngestionService {
 
     private final VectorStore vectorStore;
     private final StringRedisTemplate redisTemplate;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
 
-    // Bump this version string whenever zora-knowledge.md is updated
-    private static final String VERSION = "v1";
-    private static final String FLAG_KEY = "rag:ingested:" + VERSION;
+    private static final String HASH_KEY = "rag:knowledge:hash";
 
     @PostConstruct
     public void ingest() {
-        if (Boolean.TRUE.equals(redisTemplate.hasKey(FLAG_KEY))) {
-            log.info("[RAG] Knowledge base already ingested ({}), skipping.", VERSION);
-            return;
-        }
         try {
-            List<Document> docs = loadDocuments();
+            ClassPathResource resource = new ClassPathResource("rag/zora-knowledge.md");
+            String content;
+            try (BufferedReader reader = new BufferedReader(
+                    new InputStreamReader(resource.getInputStream(), StandardCharsets.UTF_8))) {
+                content = reader.lines().collect(Collectors.joining("\n"));
+            }
+
+            // Calculate MD5 hash of the file content
+            String currentHash = org.springframework.util.DigestUtils.md5DigestAsHex(content.getBytes(StandardCharsets.UTF_8));
+            String storedHash = redisTemplate.opsForValue().get(HASH_KEY);
+
+            if (currentHash.equals(storedHash)) {
+                log.info("[RAG] Knowledge base is up-to-date (hash: {}), skipping ingestion.", currentHash);
+                return;
+            }
+
+            log.info("[RAG] Knowledge base changed. Old hash: {}, New hash: {}. Re-ingesting...", storedHash, currentHash);
+            
+            // Clear old data to prevent duplication
+            try {
+                jdbcTemplate.execute("TRUNCATE TABLE vector_store");
+                log.info("[RAG] Cleared old vector_store data.");
+            } catch (Exception e) {
+                log.warn("[RAG] Could not truncate vector_store (maybe it's empty or doesn't exist yet): {}", e.getMessage());
+            }
+
+            List<Document> docs = splitByHeading(content);
             vectorStore.add(docs);
-            redisTemplate.opsForValue().set(FLAG_KEY, "true");
-            log.info("[RAG] Ingested {} chunks into vector store ({}).", docs.size(), VERSION);
+            
+            // Save new hash
+            redisTemplate.opsForValue().set(HASH_KEY, currentHash);
+            log.info("[RAG] Ingested {} chunks into vector store. Updated hash.", docs.size());
+
         } catch (Exception e) {
             log.error("[RAG] Ingestion failed: {}", e.getMessage(), e);
         }
     }
 
-    private List<Document> loadDocuments() throws Exception {
-        ClassPathResource resource = new ClassPathResource("rag/zora-knowledge.md");
-        String content;
-        try (BufferedReader reader = new BufferedReader(
-                new InputStreamReader(resource.getInputStream(), StandardCharsets.UTF_8))) {
-            content = reader.lines().collect(Collectors.joining("\n"));
-        }
-        return splitByHeading(content);
-    }
+    // Removed loadDocuments() as its logic is now inside ingest()
 
     private List<Document> splitByHeading(String content) {
         List<Document> docs = new ArrayList<>();
